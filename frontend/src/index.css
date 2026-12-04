@@ -1,50 +1,860 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
 
-* {
+/* =========================================================
+   Vitoz: The AI Voice Bot Platform — Enterprise Design System
+   Editorial Swiss-Grid + AgentOS Layer Architecture
+   ========================================================= */
+
+:root {
+  /* Fonts */
+  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Chivo Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Light Editorial Surfaces */
+  --bg: #faf9fc;
+  --bg-hero: linear-gradient(135deg, #f5f0ff 0%, #f8fafc 55%, #eef7ff 100%);
+  --surface: #ffffff;
+  --surface-muted: #f7f6fa;
+  --surface-tinted: #f9f7fc;
+  --surface-mint: #f4fbf8;
+  --surface-elevated: #ffffff;
+  --surface-overlay: #ffffff;
+  --surface-showcase: #11141c;
+
+  /* Architectural Hairline Borders */
+  --border: #e4e5ea;
+  --border-strong: #cfd2dc;
+  --border-subtle: rgba(91, 100, 120, 0.14);
+
+  /* Typography Colors */
+  --heading: #0a0e1a;
+  --text: #1c1e26;
+  --text-subtle: #606470;
+  --text-faint: #8a8f9e;
+
+  /* Primary Actions (Signature Monochrome CTA + Violet Brand Accent) */
+  --cta-bg: #0c0a09;
+  --cta-hover: #242220;
+  --cta-text: #ffffff;
+
+  --primary: #7c3aed;
+  --primary-hover: #6d28d9;
+  --primary-soft: #f5f0ff;
+  --primary-border: #d8c4fa;
+  --primary-gradient: linear-gradient(135deg, #a95ef8 0%, #7c3aed 60%, #633792 100%);
+
+  /* Semantic AgentOS Layer Tokens */
+  --layer-voice: #ea580c;
+  --layer-voice-soft: #fff7ed;
+  --layer-voice-border: #fed7aa;
+
+  --success: #0d9488;
+  --success-soft: #f0fdfa;
+  --success-border: #99f6e4;
+
+  --info: #0284c7;
+  --info-soft: #f0f9ff;
+  --info-border: #bae6fd;
+
+  --danger: #e11d48;
+  --danger-soft: #fff1f2;
+  --danger-border: #fecdd3;
+
+  /* Elevation & Motion */
+  --shadow-xs: 0 1px 2px rgba(10, 14, 26, 0.04);
+  --shadow-sm: 0 1px 3px rgba(10, 14, 26, 0.06), 0 1px 2px rgba(10, 14, 26, 0.03);
+  --shadow-md: 0 8px 24px rgba(10, 14, 26, 0.08), 0 2px 6px rgba(10, 14, 26, 0.04);
+  --shadow-lg: 0 18px 44px rgba(10, 14, 26, 0.12), 0 6px 14px rgba(10, 14, 26, 0.05);
+
+  --overlay: rgba(10, 14, 26, 0.45);
+  --input-bg: #ffffff;
+  --input-border: #dcdfe6;
+  --input-focus-ring: 0 0 0 3px rgba(124, 58, 237, 0.14);
+  --row-hover: #f9f7fc;
+
+  --toast-bg: #11141c;
+  --toast-border: #252b3b;
+  --toast-text: #ffffff;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --ease: 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html[data-theme="dark"] {
+  --bg: #0c0f16;
+  --bg-hero: linear-gradient(135deg, rgba(124, 58, 237, 0.16) 0%, #11141c 55%, rgba(6, 164, 232, 0.1) 100%);
+  --surface: #11141c;
+  --surface-muted: #171b26;
+  --surface-tinted: #1a1728;
+  --surface-mint: #122120;
+  --surface-elevated: #191e2b;
+  --surface-overlay: #181c27;
+  --surface-showcase: #0b0e14;
+
+  --border: rgba(223, 232, 255, 0.1);
+  --border-strong: rgba(223, 232, 255, 0.18);
+  --border-subtle: rgba(223, 232, 255, 0.07);
+
+  --heading: #ffffff;
+  --text: #d7deeb;
+  --text-subtle: #929cb0;
+  --text-faint: #6c768a;
+
+  --cta-bg: #ffffff;
+  --cta-hover: #eaeef5;
+  --cta-text: #0c0a09;
+
+  --primary: #a95ef8;
+  --primary-hover: #9448e8;
+  --primary-soft: rgba(169, 94, 248, 0.14);
+  --primary-border: rgba(169, 94, 248, 0.32);
+  --primary-gradient: linear-gradient(135deg, #b574fa 0%, #8b46e5 60%, #633792 100%);
+
+  --layer-voice: #fb9139;
+  --layer-voice-soft: rgba(251, 145, 57, 0.14);
+  --layer-voice-border: rgba(251, 145, 57, 0.32);
+
+  --success: #14b8a6;
+  --success-soft: rgba(20, 184, 166, 0.14);
+  --success-border: rgba(20, 184, 166, 0.3);
+
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.14);
+  --info-border: rgba(56, 189, 248, 0.3);
+
+  --danger: #fb7185;
+  --danger-soft: rgba(251, 113, 133, 0.14);
+  --danger-border: rgba(251, 113, 133, 0.32);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.65);
+
+  --overlay: rgba(0, 0, 0, 0.68);
+  --input-bg: #0c0f16;
+  --input-border: rgba(223, 232, 255, 0.14);
+  --input-focus-ring: 0 0 0 3px rgba(169, 94, 248, 0.24);
+  --row-hover: rgba(255, 255, 255, 0.03);
+
+  --toast-bg: #1e2331;
+  --toast-border: rgba(223, 232, 255, 0.16);
+  --toast-text: #ffffff;
+}
+
+/* =========================================================
+   Base Typography & Reset
+   ========================================================= */
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: #020617;
-  color: #f1f5f9;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Custom sleek dark scrollbar */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  color: var(--heading);
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0f172a;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #334155;
-  border-radius: 9999px;
+  background: var(--border-strong);
+  border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: var(--text-subtle);
 }
 
-/* React Flow Dark Theme Overrides */
+/* Subtle keyframes */
+@keyframes vitozFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vitozVoiceBar {
+  0%, 100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* =========================================================
+   Reusable Component Primitives (@layer components)
+   ========================================================= */
+
+@layer components {
+  .vitoz-animate-in {
+    animation: vitozFadeSlide 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .vitoz-skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 10px;
+    z-index: 1000;
+    padding: 8px 14px;
+    background: var(--cta-bg);
+    color: var(--cta-text);
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+  }
+  .vitoz-skip-link:focus {
+    left: 12px;
+  }
+
+  /* Editorial Display Heading (Newsreader Serif) */
+  .vitoz-display {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    color: var(--heading);
+    line-height: 1.15;
+  }
+
+  .vitoz-mono {
+    font-family: var(--font-mono);
+  }
+
+  /* Signature AgentOS Sharp Eyebrow Tag */
+  .vitoz-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background-color: var(--cta-bg);
+    color: var(--cta-text);
+    border-radius: 2px;
+    line-height: 1.3;
+  }
+
+  .vitoz-eyebrow-violet {
+    background-color: var(--primary-soft);
+    color: var(--primary);
+    border: 1px solid var(--primary-border);
+  }
+
+  /* Architectural Cards */
+  .vitoz-card {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-xs);
+    transition: border-color var(--ease), box-shadow var(--ease);
+  }
+
+  .vitoz-card-interactive {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-xs);
+    transition: border-color var(--ease), box-shadow var(--ease), transform var(--ease), background-color var(--ease);
+  }
+  .vitoz-card-interactive:hover {
+    border-color: var(--primary-border);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-1px);
+  }
+
+  .vitoz-card-header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .vitoz-card-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--heading);
+    letter-spacing: -0.01em;
+  }
+
+  .vitoz-card-subtitle {
+    font-size: 12.5px;
+    color: var(--text-subtle);
+    margin-top: 2px;
+  }
+
+  .vitoz-card-body {
+    padding: 18px;
+  }
+
+  .vitoz-surface-muted {
+    background-color: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+
+  /* Buttons */
+  .vitoz-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 15px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color var(--ease), border-color var(--ease), color var(--ease), box-shadow var(--ease), transform var(--ease);
+  }
+  .vitoz-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+    transform: none !important;
+  }
+  .vitoz-btn:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .vitoz-btn-sm {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
+  }
+
+  /* Signature Kapture-inspired Monochrome Primary CTA */
+  .vitoz-btn-primary {
+    background-color: var(--cta-bg);
+    border-color: var(--cta-bg);
+    color: var(--cta-text);
+    box-shadow: var(--shadow-xs);
+  }
+  .vitoz-btn-primary:hover:not(:disabled) {
+    background-color: var(--cta-hover);
+    border-color: var(--cta-hover);
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* Violet Accent Button (for AI / Voice active triggers) */
+  .vitoz-btn-violet {
+    background: var(--primary-gradient);
+    border-color: transparent;
+    color: #ffffff;
+    box-shadow: 0 2px 10px rgba(124, 58, 237, 0.25);
+  }
+  .vitoz-btn-violet:hover:not(:disabled) {
+    filter: brightness(1.06);
+    box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35);
+  }
+
+  .vitoz-btn-secondary {
+    background-color: var(--surface);
+    border-color: var(--border-strong);
+    color: var(--heading);
+  }
+  .vitoz-btn-secondary:hover:not(:disabled) {
+    background-color: var(--surface-muted);
+    border-color: var(--text-faint);
+  }
+
+  .vitoz-btn-danger {
+    background-color: var(--surface);
+    border-color: var(--danger-border);
+    color: var(--danger);
+  }
+  .vitoz-btn-danger:hover:not(:disabled) {
+    background-color: var(--danger-soft);
+    border-color: var(--danger);
+  }
+
+  .vitoz-btn-ghost {
+    background-color: transparent;
+    border-color: transparent;
+    color: var(--text-subtle);
+  }
+  .vitoz-btn-ghost:hover:not(:disabled) {
+    background-color: var(--surface-muted);
+    color: var(--heading);
+  }
+
+  .vitoz-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    position: relative;
+    transition: background-color var(--ease), border-color var(--ease), color var(--ease);
+  }
+  .vitoz-icon-btn:hover {
+    background-color: var(--surface-muted);
+    border-color: var(--border-strong);
+    color: var(--heading);
+  }
+  .vitoz-icon-btn[aria-expanded="true"] {
+    background-color: var(--primary-soft);
+    border-color: var(--primary-border);
+    color: var(--primary);
+  }
+
+  /* Form Controls */
+  .vitoz-label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--heading);
+    margin-bottom: 5px;
+  }
+
+  .vitoz-helper {
+    font-size: 12px;
+    color: var(--text-subtle);
+  }
+
+  .vitoz-input,
+  .vitoz-select,
+  .vitoz-textarea {
+    width: 100%;
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    color: var(--heading);
+    background-color: var(--input-bg);
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-sm);
+    padding: 8px 11px;
+    transition: border-color var(--ease), box-shadow var(--ease);
+  }
+
+  .vitoz-input,
+  .vitoz-select {
+    height: 38px;
+  }
+
+  .vitoz-textarea {
+    resize: vertical;
+    line-height: 1.55;
+  }
+
+  .vitoz-input::placeholder,
+  .vitoz-textarea::placeholder {
+    color: var(--text-faint);
+  }
+
+  .vitoz-input:focus,
+  .vitoz-select:focus,
+  .vitoz-textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: var(--input-focus-ring);
+  }
+
+  .vitoz-range {
+    width: 100%;
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+
+  .vitoz-checkbox {
+    accent-color: var(--primary);
+    width: 15px;
+    height: 15px;
+    cursor: pointer;
+  }
+
+  /* Status Pills & Badges */
+  .vitoz-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    line-height: 1.45;
+  }
+
+  .vitoz-pill-violet {
+    background-color: var(--primary-soft);
+    color: var(--primary);
+    border-color: var(--primary-border);
+  }
+
+  .vitoz-pill-voice {
+    background-color: var(--layer-voice-soft);
+    color: var(--layer-voice);
+    border-color: var(--layer-voice-border);
+  }
+
+  .vitoz-pill-success {
+    background-color: var(--success-soft);
+    color: var(--success);
+    border-color: var(--success-border);
+  }
+
+  .vitoz-pill-info {
+    background-color: var(--info-soft);
+    color: var(--info);
+    border-color: var(--info-border);
+  }
+
+  .vitoz-pill-danger {
+    background-color: var(--danger-soft);
+    color: var(--danger);
+    border-color: var(--danger-border);
+  }
+
+  .vitoz-pill-neutral {
+    background-color: var(--surface-muted);
+    color: var(--text-subtle);
+    border-color: var(--border);
+  }
+
+  /* Alerts */
+  .vitoz-alert {
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .vitoz-alert-success {
+    background-color: var(--success-soft);
+    border-color: var(--success-border);
+    color: var(--heading);
+  }
+
+  .vitoz-alert-danger {
+    background-color: var(--danger-soft);
+    border-color: var(--danger-border);
+    color: var(--heading);
+  }
+
+  .vitoz-alert-violet {
+    background-color: var(--primary-soft);
+    border-color: var(--primary-border);
+    color: var(--heading);
+  }
+
+  /* Data Tables */
+  .vitoz-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface);
+  }
+
+  .vitoz-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  .vitoz-table th {
+    text-align: left;
+    padding: 10px 14px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-subtle);
+    background-color: var(--surface-muted);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  .vitoz-table td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    vertical-align: middle;
+  }
+
+  .vitoz-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .vitoz-table tbody tr:hover {
+    background-color: var(--row-hover);
+  }
+
+  /* Empty States */
+  .vitoz-empty {
+    padding: 28px 18px;
+    text-align: center;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-muted);
+    color: var(--text-subtle);
+    font-size: 13px;
+  }
+
+  /* Dropdowns */
+  .vitoz-dropdown {
+    background-color: var(--surface-overlay);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    z-index: 60;
+    animation: vitozFadeSlide 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Modals */
+  .vitoz-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background-color: var(--overlay);
+    backdrop-filter: blur(2px);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .vitoz-modal {
+    width: 100%;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+    animation: vitozFadeSlide 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Numbered AgentOS Sidebar Navigation */
+  .vitoz-nav-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-subtle);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    text-align: left;
+    transition: background-color var(--ease), color var(--ease), border-color var(--ease);
+  }
+
+  .vitoz-nav-item:hover {
+    background-color: var(--surface-muted);
+    color: var(--heading);
+  }
+
+  .vitoz-nav-item-active {
+    background-color: var(--cta-bg);
+    color: var(--cta-text);
+    font-weight: 600;
+    box-shadow: var(--shadow-xs);
+  }
+
+  .vitoz-nav-item-active:hover {
+    background-color: var(--cta-bg);
+    color: var(--cta-text);
+  }
+
+  .vitoz-nav-num {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background-color: var(--surface-muted);
+    color: var(--text-subtle);
+    border: 1px solid var(--border);
+    line-height: 1.4;
+  }
+
+  .vitoz-nav-item-active .vitoz-nav-num {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: var(--cta-text);
+    border-color: transparent;
+  }
+
+  html[data-theme="dark"] .vitoz-nav-item-active .vitoz-nav-num {
+    background-color: rgba(12, 10, 9, 0.12);
+    color: #0c0a09;
+  }
+
+  /* Segmented Tabs (Inspired by AgentOS Capabilities & Section Switchers) */
+  .vitoz-segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    background-color: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+
+  .vitoz-seg-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-subtle);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: all var(--ease);
+  }
+
+  .vitoz-seg-btn:hover {
+    color: var(--heading);
+  }
+
+  .vitoz-seg-btn[aria-selected="true"] {
+    background-color: var(--surface);
+    color: var(--heading);
+    font-weight: 600;
+    border-color: var(--border);
+    box-shadow: var(--shadow-xs);
+  }
+
+  /* Underline Tabs (Inspector) */
+  .vitoz-tab-btn {
+    padding: 11px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-subtle);
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: color var(--ease), border-color var(--ease), background-color var(--ease);
+  }
+  .vitoz-tab-btn:hover {
+    color: var(--heading);
+    background-color: var(--surface-muted);
+  }
+  .vitoz-tab-btn[aria-selected="true"] {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+    background-color: var(--primary-soft);
+  }
+
+  /* Voice Waveform Bars */
+  .vitoz-wave-bar {
+    width: 3px;
+    border-radius: 99px;
+    background-color: currentColor;
+    animation: vitozVoiceBar 700ms ease-in-out infinite;
+  }
+}
+
+/* =========================================================
+   React Flow Theme Integration (Light & Dark)
+   ========================================================= */
+
 .react-flow__controls {
-  background: #0f172a !important;
-  border: 1px solid #1e293b !important;
-  border-radius: 0.75rem !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: var(--shadow-sm) !important;
   overflow: hidden;
 }
+
 .react-flow__controls-button {
-  background: #0f172a !important;
-  color: #e2e8f0 !important;
-  border-bottom: 1px solid #1e293b !important;
+  background: var(--surface) !important;
+  color: var(--heading) !important;
+  border-bottom: 1px solid var(--border) !important;
+  fill: var(--heading) !important;
 }
+
 .react-flow__controls-button:hover {
-  background: #1e293b !important;
+  background: var(--surface-muted) !important;
 }
+
+.react-flow__controls-button svg {
+  fill: currentColor !important;
+}
+
 .react-flow__minimap {
-  background: #0f172a !important;
-  border: 1px solid #1e293b !important;
-  border-radius: 0.75rem !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+.react-flow__edge-textbg {
+  fill: var(--surface) !important;
+}
+
+.react-flow__edge-text {
+  fill: var(--heading) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 10.5px !important;
+  font-weight: 500 !important;
 }

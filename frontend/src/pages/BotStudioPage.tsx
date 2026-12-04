@@ -1,7 +1,19 @@
 import React, { useEffect, useState } from "react";
-import { Copy, Download, History, Plus, RotateCcw, Save, Shield, Sparkles, Trash2 } from "lucide-react";
+import {
+  Copy,
+  Download,
+  History,
+  MessageSquarePlus,
+  Plus,
+  RotateCcw,
+  Save,
+  Shield,
+  Sliders,
+  Trash2,
+} from "lucide-react";
 import { api } from "../api";
 import type { Bot, FewShotExample, PromptVersion, ResponseOverride, SystemStatus } from "../types";
+import { Modal } from "../components/Modal";
 
 interface Props {
   bot: Bot;
@@ -11,6 +23,8 @@ interface Props {
   onBotDeleted: (botId: string) => void;
 }
 
+type StudioSection = "persona" | "fewshot" | "guardrails";
+
 export const BotStudioPage: React.FC<Props> = ({
   bot,
   status,
@@ -18,6 +32,7 @@ export const BotStudioPage: React.FC<Props> = ({
   onBotCloned,
   onBotDeleted,
 }) => {
+  const [section, setSection] = useState<StudioSection>("persona");
   const [name, setName] = useState(bot.name);
   const [description, setDescription] = useState(bot.description);
   const [avatarColor, setAvatarColor] = useState(bot.avatar_color);
@@ -34,6 +49,7 @@ export const BotStudioPage: React.FC<Props> = ({
   const [overrides, setOverrides] = useState<ResponseOverride[]>([]);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState("");
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   // New override form
   const [ruleType, setRuleType] = useState<ResponseOverride["rule_type"]>("contains");
@@ -59,7 +75,7 @@ export const BotStudioPage: React.FC<Props> = ({
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(""), 2600);
+    setTimeout(() => setToast(""), 2800);
   };
 
   const handleSave = async () => {
@@ -100,7 +116,7 @@ export const BotStudioPage: React.FC<Props> = ({
     setOverrides((prev) => [created, ...prev]);
     setPattern("");
     setOverrideText("");
-    showToast("Response override rule added.");
+    showToast("Guardrail override rule added.");
   };
 
   const handleExport = () => {
@@ -113,369 +129,600 @@ export const BotStudioPage: React.FC<Props> = ({
     URL.revokeObjectURL(url);
   };
 
+  const handleConfirmDelete = async () => {
+    await api.deleteBot(bot.id);
+    setDeleteModalOpen(false);
+    onBotDeleted(bot.id);
+  };
+
   const ollamaModels = status?.ollama.models || [];
   const modelOptions = Array.from(new Set([llmModel, "qwen2.5:3b", "qwen2.5:7b", "llama3.2:3b", "gemma3:4b", ...ollamaModels]));
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-            <Sparkles className="w-6 h-6 text-indigo-400" />
-            Bot Studio & Prompt Engineering
-          </h1>
-          <p className="text-sm text-slate-400">
-            Customize personality, local LLM parameters, versioned prompts, few-shot examples, and no-code response overrides.
-          </p>
+    <div className="space-y-5">
+      {/* Compact Bot Header & Actions Bar */}
+      <div
+        className="vitoz-card px-5 py-4 flex flex-wrap items-center justify-between gap-4"
+        style={{ background: "var(--bg-hero)" }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="w-10 h-10 shrink-0 flex items-center justify-center text-white text-[13px] font-bold"
+            style={{ backgroundColor: avatarColor, borderRadius: "8px" }}
+          >
+            {name.slice(0, 2).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="text-[16px] font-semibold truncate" style={{ color: "var(--heading)" }}>
+              {bot.name}
+            </div>
+            <div className="vitoz-mono text-[11px] flex flex-wrap items-center gap-2" style={{ color: "var(--text-subtle)" }}>
+              <span>{llmModel}</span>
+              <span>·</span>
+              <span>{versions.length} prompt version(s)</span>
+              <span>·</span>
+              <span>{overrides.length} guardrail(s)</span>
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
             onClick={async () => {
               const cloned = await api.cloneBot(bot.id);
               onBotCloned(cloned);
               showToast("Bot cloned!");
             }}
-            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1.5 border border-slate-700 cursor-pointer"
+            className="vitoz-btn vitoz-btn-secondary vitoz-btn-sm"
           >
             <Copy className="w-3.5 h-3.5" /> Clone
           </button>
-          <button
-            onClick={handleExport}
-            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1.5 border border-slate-700 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Export JSON
+          <button type="button" onClick={handleExport} className="vitoz-btn vitoz-btn-secondary vitoz-btn-sm">
+            <Download className="w-3.5 h-3.5" /> Export
           </button>
           <button
-            onClick={async () => {
-              if (window.confirm(`Delete "${bot.name}" and all its workflows/knowledge?`)) {
-                await api.deleteBot(bot.id);
-                onBotDeleted(bot.id);
-              }
-            }}
-            className="px-3 py-2 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 text-xs font-medium flex items-center gap-1.5 border border-rose-800/60 cursor-pointer"
+            type="button"
+            onClick={() => setDeleteModalOpen(true)}
+            className="vitoz-btn vitoz-btn-danger vitoz-btn-sm"
           >
             <Trash2 className="w-3.5 h-3.5" /> Delete
           </button>
           <button
+            type="button"
             onClick={handleSave}
-            disabled={saving}
-            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold flex items-center gap-2 shadow-lg shadow-indigo-950/60 cursor-pointer disabled:opacity-50"
+            disabled={saving || !name.trim()}
+            className="vitoz-btn vitoz-btn-primary vitoz-btn-sm"
           >
-            <Save className="w-4 h-4" /> {saving ? "Saving..." : "Save Changes"}
+            <Save className="w-3.5 h-3.5" /> {saving ? "Saving..." : "Save Changes"}
+          </button>
+        </div>
+      </div>
+
+      {/* Clean Beginner-Friendly Section Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Bot Studio sections" className="vitoz-segmented">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === "persona"}
+            onClick={() => setSection("persona")}
+            className="vitoz-seg-btn"
+          >
+            <Sliders className="w-3.5 h-3.5" />
+            <span>01 · Persona &amp; Prompt</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === "fewshot"}
+            onClick={() => setSection("fewshot")}
+            className="vitoz-seg-btn"
+          >
+            <MessageSquarePlus className="w-3.5 h-3.5" />
+            <span>02 · Few-Shot Training</span>
+            <span className="vitoz-pill vitoz-pill-neutral">{fewShot.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === "guardrails"}
+            onClick={() => setSection("guardrails")}
+            className="vitoz-seg-btn"
+          >
+            <Shield className="w-3.5 h-3.5" />
+            <span>03 · Guardrails &amp; Overrides</span>
+            <span className="vitoz-pill vitoz-pill-violet">{overrides.length}</span>
           </button>
         </div>
       </div>
 
       {toast && (
-        <div className="px-4 py-2.5 rounded-lg bg-emerald-950/80 border border-emerald-700/60 text-emerald-200 text-sm">
-          {toast}
+        <div className="vitoz-alert vitoz-alert-success" role="status">
+          <span>{toast}</span>
         </div>
       )}
 
-      {/* Identity + Local LLM Settings */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-5 space-y-4">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">Bot Identity</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div className="sm:col-span-3">
-              <label className="block text-xs text-slate-400 mb-1">Bot Name</label>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Accent</label>
-              <input
-                type="color"
-                value={avatarColor}
-                onChange={(e) => setAvatarColor(e.target.value)}
-                className="w-full h-9 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Description</label>
-            <input
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Greeting Message (Spoken on Call Start)</label>
-            <input
-              value={greeting}
-              onChange={(e) => setGreeting(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-        </div>
-
-        <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">Local LLM Engine</h2>
-            <span
-              className={`text-xs px-2.5 py-0.5 rounded-full border ${
-                status?.ollama.available
-                  ? "bg-emerald-950/70 text-emerald-300 border-emerald-700/60"
-                  : "bg-amber-950/70 text-amber-300 border-amber-700/60"
-              }`}
-            >
-              {status?.ollama.available ? `Ollama Connected (${ollamaModels.length} models)` : "Ollama Not Running · Fallback Ready"}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Provider</label>
-              <select
-                value={llmProvider}
-                onChange={(e) => setLlmProvider(e.target.value as Bot["llm_provider"])}
-                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm text-white"
-              >
-                <option value="ollama">Ollama (Local Open-Source LLM)</option>
-                <option value="local_fallback">Offline Rule/RAG Fallback Only</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Model Name</label>
-              <select
-                value={llmModel}
-                onChange={(e) => setLlmModel(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm text-white"
-              >
-                {modelOptions.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="flex justify-between text-xs text-slate-400 mb-1">
-                <span>Temperature</span>
-                <span className="text-indigo-300 font-mono">{temperature.toFixed(2)}</span>
-              </label>
-              <input
-                type="range"
-                min={0}
-                max={1.5}
-                step={0.05}
-                value={temperature}
-                onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                className="w-full accent-indigo-500"
-              />
-            </div>
-            <div>
-              <label className="flex justify-between text-xs text-slate-400 mb-1">
-                <span>Max Output Tokens</span>
-                <span className="text-indigo-300 font-mono">{maxTokens}</span>
-              </label>
-              <input
-                type="range"
-                min={64}
-                max={1024}
-                step={32}
-                value={maxTokens}
-                onChange={(e) => setMaxTokens(parseInt(e.target.value, 10))}
-                className="w-full accent-indigo-500"
-              />
-            </div>
-          </div>
-          <p className="text-xs text-slate-500">
-            Tip: Lower max tokens (200–320) keeps spoken replies concise and fast on CPU-only machines.
-          </p>
-        </div>
-      </div>
-
-      {/* System Prompt + Version History */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 bg-slate-900/90 border border-slate-800 rounded-xl p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">System Prompt & Persona Instructions</h2>
-            <div className="flex flex-wrap gap-1.5">
-              {["{{bot_name}}", "{{current_date}}", "{{memory_facts}}", "{{rag_context}}"].map((token) => (
-                <button
-                  key={token}
-                  type="button"
-                  onClick={() => setSystemPrompt((p) => `${p} ${token}`)}
-                  className="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-950/70 text-indigo-300 border border-indigo-800/60 hover:bg-indigo-900/70 cursor-pointer"
-                >
-                  + {token}
-                </button>
-              ))}
-            </div>
-          </div>
-          <textarea
-            rows={7}
-            value={systemPrompt}
-            onChange={(e) => setSystemPrompt(e.target.value)}
-            className="w-full p-3 rounded-lg bg-slate-950 border border-slate-800 text-sm font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
-          />
-          <input
-            placeholder="Optional version note (e.g. 'Made tone warmer and shorter')..."
-            value={promptNote}
-            onChange={(e) => setPromptNote(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-          />
-
-          {/* Few-shot examples */}
-          <div className="pt-3 border-t border-slate-800 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Few-Shot Training Examples</span>
-              <button
-                type="button"
-                onClick={() => setFewShot((prev) => [...prev, { user: "", assistant: "" }])}
-                className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> Add Example
-              </button>
-            </div>
-            {fewShot.map((ex, idx) => (
-              <div key={idx} className="grid grid-cols-1 md:grid-cols-2 gap-2 bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
-                <input
-                  placeholder="User says..."
-                  value={ex.user}
-                  onChange={(e) =>
-                    setFewShot((prev) => prev.map((item, i) => (i === idx ? { ...item, user: e.target.value } : item)))
-                  }
-                  className="px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-white"
-                />
-                <div className="flex gap-2">
+      {/* SECTION 01: Persona, Local LLM & System Prompt */}
+      {section === "persona" && (
+        <div className="space-y-5 vitoz-animate-in">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <section className="vitoz-card">
+              <div className="vitoz-card-header">
+                <div>
+                  <h2 className="vitoz-card-title">Agent Identity</h2>
+                  <p className="vitoz-card-subtitle">Name, summary, and spoken opening greeting.</p>
+                </div>
+              </div>
+              <div className="vitoz-card-body space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div className="sm:col-span-3">
+                    <label htmlFor="bot-name-input" className="vitoz-label">
+                      Bot Name
+                    </label>
+                    <input
+                      id="bot-name-input"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="vitoz-input"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="bot-color-input" className="vitoz-label">
+                      Color
+                    </label>
+                    <input
+                      id="bot-color-input"
+                      type="color"
+                      value={avatarColor}
+                      onChange={(e) => setAvatarColor(e.target.value)}
+                      className="vitoz-input p-1 cursor-pointer"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="bot-desc-input" className="vitoz-label">
+                    Description
+                  </label>
                   <input
-                    placeholder="Ideal bot response..."
-                    value={ex.assistant}
-                    onChange={(e) =>
-                      setFewShot((prev) =>
-                        prev.map((item, i) => (i === idx ? { ...item, assistant: e.target.value } : item))
-                      )
-                    }
-                    className="flex-1 px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 text-xs text-white"
+                    id="bot-desc-input"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    className="vitoz-input"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setFewShot((prev) => prev.filter((_, i) => i !== idx))}
-                    className="p-1.5 text-slate-500 hover:text-rose-400 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                </div>
+                <div>
+                  <label htmlFor="bot-greeting-input" className="vitoz-label">
+                    Greeting Message (Spoken on Call Start)
+                  </label>
+                  <input
+                    id="bot-greeting-input"
+                    value={greeting}
+                    onChange={(e) => setGreeting(e.target.value)}
+                    className="vitoz-input"
+                  />
                 </div>
               </div>
-            ))}
-          </div>
-        </div>
+            </section>
 
-        {/* Version History */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-5 flex flex-col">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5 mb-3">
-            <History className="w-4 h-4 text-indigo-400" /> Prompt Version History
-          </h2>
-          <div className="space-y-2.5 overflow-y-auto max-h-96 pr-1">
-            {versions.map((v) => (
-              <div key={v.id} className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-indigo-300">v{v.version}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSystemPrompt(v.system_prompt);
-                      setPromptNote(`Restored from v${v.version}`);
-                    }}
-                    className="text-[11px] text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" /> Load
-                  </button>
+            <section className="vitoz-card">
+              <div className="vitoz-card-header">
+                <div>
+                  <h2 className="vitoz-card-title">Local LLM Engine</h2>
+                  <p className="vitoz-card-subtitle">Model selection and generation parameters.</p>
                 </div>
-                <p className="text-xs text-slate-400">{v.note || "Saved version"}</p>
-                <p className="text-[11px] text-slate-500 line-clamp-2 font-mono">{v.system_prompt}</p>
+                <span className={status?.ollama.available ? "vitoz-pill vitoz-pill-success" : "vitoz-pill vitoz-pill-violet"}>
+                  {status?.ollama.available
+                    ? `Ollama Live (${ollamaModels.length} models)`
+                    : "Fallback Ready"}
+                </span>
               </div>
-            ))}
-            {versions.length === 0 && <p className="text-xs text-slate-500">No saved versions yet.</p>}
+              <div className="vitoz-card-body space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="llm-provider-select" className="vitoz-label">
+                      Provider
+                    </label>
+                    <select
+                      id="llm-provider-select"
+                      value={llmProvider}
+                      onChange={(e) => setLlmProvider(e.target.value as Bot["llm_provider"])}
+                      className="vitoz-select"
+                    >
+                      <option value="ollama">Ollama (Local Open-Source LLM)</option>
+                      <option value="local_fallback">Offline Rule/RAG Fallback Only</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="llm-model-select" className="vitoz-label">
+                      Model Name
+                    </label>
+                    <select
+                      id="llm-model-select"
+                      value={llmModel}
+                      onChange={(e) => setLlmModel(e.target.value)}
+                      className="vitoz-select"
+                    >
+                      {modelOptions.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                  <div>
+                    <label htmlFor="llm-temp-range" className="vitoz-label flex justify-between">
+                      <span>Temperature</span>
+                      <span className="vitoz-mono" style={{ color: "var(--primary)" }}>
+                        {temperature.toFixed(2)}
+                      </span>
+                    </label>
+                    <input
+                      id="llm-temp-range"
+                      type="range"
+                      min={0}
+                      max={1.5}
+                      step={0.05}
+                      value={temperature}
+                      onChange={(e) => setTemperature(parseFloat(e.target.value))}
+                      className="vitoz-range"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="llm-tokens-range" className="vitoz-label flex justify-between">
+                      <span>Max Output Tokens</span>
+                      <span className="vitoz-mono" style={{ color: "var(--primary)" }}>
+                        {maxTokens}
+                      </span>
+                    </label>
+                    <input
+                      id="llm-tokens-range"
+                      type="range"
+                      min={64}
+                      max={1024}
+                      step={32}
+                      value={maxTokens}
+                      onChange={(e) => setMaxTokens(parseInt(e.target.value, 10))}
+                      className="vitoz-range"
+                    />
+                  </div>
+                </div>
+                <p className="vitoz-helper m-0">
+                  Tip: Keeping max tokens around 200–320 produces crisp, fast spoken voice responses.
+                </p>
+              </div>
+            </section>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <section className="lg:col-span-2 vitoz-card">
+              <div className="vitoz-card-header">
+                <div>
+                  <h2 className="vitoz-card-title">System Prompt &amp; Persona Instructions</h2>
+                  <p className="vitoz-card-subtitle">Click any dynamic variable pill to insert it at the end of your prompt.</p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {["{{bot_name}}", "{{current_date}}", "{{memory_facts}}", "{{rag_context}}"].map((token) => (
+                    <button
+                      key={token}
+                      type="button"
+                      onClick={() => setSystemPrompt((p) => `${p} ${token}`)}
+                      className="vitoz-pill vitoz-pill-violet vitoz-mono cursor-pointer hover:opacity-85"
+                    >
+                      + {token}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="vitoz-card-body space-y-3.5">
+                <textarea
+                  aria-label="System prompt"
+                  rows={8}
+                  value={systemPrompt}
+                  onChange={(e) => setSystemPrompt(e.target.value)}
+                  className="vitoz-textarea vitoz-mono text-[13px]"
+                />
+                <div>
+                  <label htmlFor="prompt-version-note" className="vitoz-label">
+                    Version Note (Optional)
+                  </label>
+                  <input
+                    id="prompt-version-note"
+                    placeholder="e.g. Made spoken replies warmer and more concise"
+                    value={promptNote}
+                    onChange={(e) => setPromptNote(e.target.value)}
+                    className="vitoz-input"
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section className="vitoz-card flex flex-col">
+              <div className="vitoz-card-header">
+                <h2 className="vitoz-card-title flex items-center gap-1.5">
+                  <History className="w-4 h-4" style={{ color: "var(--primary)" }} />
+                  Prompt Versions
+                </h2>
+                <span className="vitoz-pill vitoz-pill-neutral">{versions.length}</span>
+              </div>
+              <div className="vitoz-card-body space-y-2.5 overflow-y-auto max-h-[24rem]">
+                {versions.map((v) => (
+                  <div key={v.id} className="vitoz-surface-muted p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="vitoz-pill vitoz-pill-violet vitoz-mono">v{v.version}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSystemPrompt(v.system_prompt);
+                          setPromptNote(`Restored from v${v.version}`);
+                        }}
+                        className="vitoz-btn vitoz-btn-secondary vitoz-btn-sm"
+                        style={{ height: 26, padding: "0 8px", fontSize: 11.5 }}
+                      >
+                        <RotateCcw className="w-3 h-3" /> Load
+                      </button>
+                    </div>
+                    <p className="text-[12.5px] font-medium m-0" style={{ color: "var(--heading)" }}>
+                      {v.note || "Saved version"}
+                    </p>
+                    <p className="text-[11px] line-clamp-2 vitoz-mono m-0" style={{ color: "var(--text-subtle)" }}>
+                      {v.system_prompt}
+                    </p>
+                  </div>
+                ))}
+                {versions.length === 0 && <div className="vitoz-empty">No saved prompt versions yet.</div>}
+              </div>
+            </section>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Response Overrides & Guardrails */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-5 space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-            <Shield className="w-4 h-4 text-emerald-400" /> No-Code Response Overrides & Guardrails
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Intercept specific questions, FAQs, or blocked topics deterministically without modifying code or waiting for an LLM.
-          </p>
-        </div>
-
-        <form onSubmit={handleAddOverride} className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-          <select
-            value={ruleType}
-            onChange={(e) => setRuleType(e.target.value as ResponseOverride["rule_type"])}
-            className="md:col-span-2 px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
-          >
-            <option value="contains">Contains</option>
-            <option value="exact">Exact Match</option>
-            <option value="regex">Regex</option>
-            <option value="blocked_topic">Blocked Topic</option>
-          </select>
-          <input
-            placeholder="Trigger phrase / regex..."
-            value={pattern}
-            onChange={(e) => setPattern(e.target.value)}
-            className="md:col-span-3 px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
-          />
-          <input
-            placeholder="Exact response the bot should speak..."
-            value={overrideText}
-            onChange={(e) => setOverrideText(e.target.value)}
-            className="md:col-span-5 px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
-          />
-          <input
-            type="number"
-            value={priority}
-            onChange={(e) => setPriority(parseInt(e.target.value, 10) || 10)}
-            title="Priority (lower runs first)"
-            className="md:col-span-1 px-2 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
-          />
-          <button
-            type="submit"
-            className="md:col-span-1 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
-          >
-            Add
-          </button>
-        </form>
-
-        <div className="space-y-2">
-          {overrides.map((o) => (
-            <div
-              key={o.id}
-              className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-800"
-            >
-              <div className="flex items-center gap-2.5 text-xs">
-                <span className="px-2 py-0.5 rounded bg-slate-800 text-indigo-300 font-mono uppercase">{o.rule_type}</span>
-                <span className="font-mono text-amber-300">"{o.pattern}"</span>
-                <span className="text-slate-500">→</span>
-                <span className="text-slate-200">{o.response_text}</span>
-              </div>
-              <button
-                onClick={async () => {
-                  await api.deleteOverride(o.id);
-                  setOverrides((prev) => prev.filter((item) => item.id !== o.id));
-                }}
-                className="text-slate-500 hover:text-rose-400 cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+      {/* SECTION 02: Few-Shot Training */}
+      {section === "fewshot" && (
+        <section className="vitoz-card vitoz-animate-in">
+          <div className="vitoz-card-header">
+            <div>
+              <h2 className="vitoz-card-title">Few-Shot Conversation Examples</h2>
+              <p className="vitoz-card-subtitle">
+                Teach your bot how to phrase responses by providing ideal user/assistant pairs. Remember to click Save Changes above after editing.
+              </p>
             </div>
-          ))}
-          {overrides.length === 0 && <p className="text-xs text-slate-500">No override rules defined yet.</p>}
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => setFewShot((prev) => [...prev, { user: "", assistant: "" }])}
+              className="vitoz-btn vitoz-btn-primary vitoz-btn-sm"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Example
+            </button>
+          </div>
+          <div className="vitoz-card-body space-y-3">
+            {fewShot.length === 0 ? (
+              <div className="vitoz-empty space-y-2.5">
+                <p className="m-0 font-medium" style={{ color: "var(--heading)" }}>
+                  No few-shot examples configured yet.
+                </p>
+                <p className="m-0 text-[12px]">Add 2–3 short Q&amp;A examples to steer your voice bot's tone and length.</p>
+              </div>
+            ) : (
+              fewShot.map((ex, idx) => (
+                <div key={idx} className="vitoz-surface-muted p-3.5 grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="vitoz-label">User Says (#{idx + 1})</label>
+                    <input
+                      placeholder="e.g. What are your support hours?"
+                      value={ex.user}
+                      onChange={(e) =>
+                        setFewShot((prev) => prev.map((item, i) => (i === idx ? { ...item, user: e.target.value } : item)))
+                      }
+                      className="vitoz-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="vitoz-label">Ideal Bot Reply</label>
+                    <div className="flex gap-2">
+                      <input
+                        placeholder="e.g. We're available Monday through Friday, 9 AM to 6 PM."
+                        value={ex.assistant}
+                        onChange={(e) =>
+                          setFewShot((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, assistant: e.target.value } : item))
+                          )
+                        }
+                        className="vitoz-input flex-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setFewShot((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label={`Remove example ${idx + 1}`}
+                        className="vitoz-btn vitoz-btn-danger shrink-0"
+                        style={{ height: 38, padding: "0 10px" }}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* SECTION 03: Guardrails & Deterministic Overrides */}
+      {section === "guardrails" && (
+        <section className="vitoz-card vitoz-animate-in">
+          <div className="vitoz-card-header">
+            <div>
+              <h2 className="vitoz-card-title flex items-center gap-2">
+                <Shield className="w-4 h-4" style={{ color: "var(--primary)" }} />
+                Guardrails &amp; Deterministic Response Overrides
+              </h2>
+              <p className="vitoz-card-subtitle">
+                Intercept specific phrases, compliance boundaries, or FAQs deterministically before calling the LLM.
+              </p>
+            </div>
+            <span className="vitoz-pill vitoz-pill-violet">{overrides.length} active rules</span>
+          </div>
+
+          <div className="vitoz-card-body space-y-4">
+            <form onSubmit={handleAddOverride} className="vitoz-surface-muted p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <div className="md:col-span-2">
+                <label htmlFor="override-rule-type" className="vitoz-label">
+                  Rule Type
+                </label>
+                <select
+                  id="override-rule-type"
+                  value={ruleType}
+                  onChange={(e) => setRuleType(e.target.value as ResponseOverride["rule_type"])}
+                  className="vitoz-select"
+                >
+                  <option value="contains">Contains</option>
+                  <option value="exact">Exact Match</option>
+                  <option value="regex">Regex</option>
+                  <option value="blocked_topic">Blocked Topic</option>
+                </select>
+              </div>
+              <div className="md:col-span-3">
+                <label htmlFor="override-pattern" className="vitoz-label">
+                  Trigger Pattern
+                </label>
+                <input
+                  id="override-pattern"
+                  placeholder="Phrase or regex..."
+                  value={pattern}
+                  onChange={(e) => setPattern(e.target.value)}
+                  className="vitoz-input"
+                />
+              </div>
+              <div className="md:col-span-5">
+                <label htmlFor="override-response" className="vitoz-label">
+                  Spoken Response
+                </label>
+                <input
+                  id="override-response"
+                  placeholder="Exact response the bot should give..."
+                  value={overrideText}
+                  onChange={(e) => setOverrideText(e.target.value)}
+                  className="vitoz-input"
+                />
+              </div>
+              <div className="md:col-span-1">
+                <label htmlFor="override-priority" className="vitoz-label">
+                  Priority
+                </label>
+                <input
+                  id="override-priority"
+                  type="number"
+                  value={priority}
+                  onChange={(e) => setPriority(parseInt(e.target.value, 10) || 10)}
+                  title="Lower numbers run first"
+                  className="vitoz-input"
+                />
+              </div>
+              <div className="md:col-span-1">
+                <button
+                  type="submit"
+                  disabled={!pattern.trim() || !overrideText.trim()}
+                  className="vitoz-btn vitoz-btn-primary w-full"
+                  style={{ height: 38 }}
+                >
+                  Add
+                </button>
+              </div>
+            </form>
+
+            {overrides.length === 0 ? (
+              <div className="vitoz-empty">No guardrail rules defined yet. Add your first rule above.</div>
+            ) : (
+              <div className="vitoz-table-wrap">
+                <table className="vitoz-table">
+                  <thead>
+                    <tr>
+                      <th>Rule Type</th>
+                      <th>Trigger Pattern</th>
+                      <th>Spoken Response</th>
+                      <th>Priority</th>
+                      <th className="text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {overrides.map((o) => (
+                      <tr key={o.id}>
+                        <td>
+                          <span
+                            className={`vitoz-pill vitoz-mono uppercase ${
+                              o.rule_type === "blocked_topic" ? "vitoz-pill-danger" : "vitoz-pill-violet"
+                            }`}
+                          >
+                            {o.rule_type}
+                          </span>
+                        </td>
+                        <td className="vitoz-mono text-[12px] font-medium" style={{ color: "var(--heading)" }}>
+                          "{o.pattern}"
+                        </td>
+                        <td>{o.response_text}</td>
+                        <td className="vitoz-mono text-[12px]">{o.priority}</td>
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.deleteOverride(o.id);
+                              setOverrides((prev) => prev.filter((item) => item.id !== o.id));
+                            }}
+                            aria-label={`Delete override ${o.pattern}`}
+                            className="vitoz-btn vitoz-btn-danger vitoz-btn-sm"
+                            style={{ height: 28, padding: "0 8px" }}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Delete Bot Confirmation Modal */}
+      <Modal
+        open={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        title="Delete Voice Bot"
+        description="This permanently removes the bot along with its workflows, knowledge documents, overrides, and history."
+        size="sm"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDeleteModalOpen(false)}
+              className="vitoz-btn vitoz-btn-secondary vitoz-btn-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDelete}
+              className="vitoz-btn vitoz-btn-sm"
+              style={{
+                backgroundColor: "var(--danger)",
+                borderColor: "var(--danger)",
+                color: "#ffffff",
+              }}
+            >
+              Delete Permanently
+            </button>
+          </>
+        }
+      >
+        <p className="text-[13px] m-0" style={{ color: "var(--text)" }}>
+          Are you sure you want to delete <strong style={{ color: "var(--heading)" }}>{bot.name}</strong>? This action cannot be undone.
+        </p>
+      </Modal>
     </div>
   );
 };

@@ -3,6 +3,7 @@ import {
   Activity,
   BookOpen,
   Brain,
+  CheckCircle2,
   GitBranch,
   Mic,
   MicOff,
@@ -21,6 +22,7 @@ import {
   speakText,
   stopSpeaking,
 } from "../utils/speech";
+import { Modal } from "../components/Modal";
 
 interface LocalMsg {
   id: string;
@@ -55,6 +57,11 @@ export const PlaygroundPage: React.FC<Props> = ({ bot }) => {
   const [inspectorTab, setInspectorTab] = useState<"trace" | "rag" | "latency" | "memory">("trace");
   const [lastTurn, setLastTurn] = useState<TurnResponse | null>(null);
   const [quickToast, setQuickToast] = useState("");
+
+  // Override Modal state
+  const [overrideTarget, setOverrideTarget] = useState<LocalMsg | null>(null);
+  const [overrideReply, setOverrideReply] = useState("");
+  const [savingOverride, setSavingOverride] = useState(false);
 
   const recognizerRef = useRef<any>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -149,7 +156,6 @@ export const PlaygroundPage: React.FC<Props> = ({ bot }) => {
       return;
     }
 
-    // Barge-in: immediately interrupt bot speech when user activates mic
     if (bot.voice_config.barge_in_enabled) {
       stopSpeaking();
       setSpeaking(false);
@@ -174,137 +180,249 @@ export const PlaygroundPage: React.FC<Props> = ({ bot }) => {
     setListening(true);
   };
 
-  const handleQuickOverride = async (msg: LocalMsg) => {
+  const openQuickOverride = (msg: LocalMsg) => {
     if (!msg.userPrompt) return;
-    const customReply = window.prompt(
-      `Create an instant no-code override whenever someone says:\n"${msg.userPrompt}"\n\nEnter the exact response the bot should give:`,
-      msg.content
-    );
-    if (!customReply || !customReply.trim()) return;
-    await api.createOverride(bot.id, {
-      rule_type: "contains",
-      pattern: msg.userPrompt,
-      response_text: customReply.trim(),
-      priority: 5,
-    });
-    setQuickToast("Override saved! Future turns matching this phrase will use your exact response.");
-    setTimeout(() => setQuickToast(""), 3500);
+    setOverrideTarget(msg);
+    setOverrideReply(msg.content);
+  };
+
+  const handleSaveQuickOverride = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!overrideTarget?.userPrompt || !overrideReply.trim() || savingOverride) return;
+    setSavingOverride(true);
+    try {
+      await api.createOverride(bot.id, {
+        rule_type: "contains",
+        pattern: overrideTarget.userPrompt,
+        response_text: overrideReply.trim(),
+        priority: 5,
+      });
+      setOverrideTarget(null);
+      setQuickToast("Override saved! Future turns matching this phrase will use your exact response.");
+      setTimeout(() => setQuickToast(""), 3500);
+    } finally {
+      setSavingOverride(false);
+    }
   };
 
   return (
-    <div className="h-[calc(100vh-1rem)] p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
-      {/* Main Voice & Chat Area */}
-      <div className="lg:col-span-8 flex flex-col bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden">
-        {/* Top Bar */}
-        <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch" style={{ minHeight: "calc(100vh - 138px)" }}>
+      {/* Main Voice & Chat Studio */}
+      <section
+        className="lg:col-span-8 vitoz-card flex flex-col overflow-hidden"
+        style={{ height: "calc(100vh - 138px)", minHeight: "540px" }}
+      >
+        {/* Studio Header */}
+        <div
+          className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
+          style={{
+            borderBottom: "1px solid var(--border)",
+            background: "var(--bg-hero)",
+          }}
+        >
+          <div className="flex items-center gap-3 min-w-0">
             <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold text-sm"
-              style={{ backgroundColor: bot.avatar_color }}
+              className="w-9 h-9 shrink-0 flex items-center justify-center text-white font-bold text-[12px]"
+              style={{
+                backgroundColor: bot.avatar_color || "var(--primary)",
+                borderRadius: "8px",
+                boxShadow: "var(--shadow-xs)",
+              }}
             >
               {bot.name.slice(0, 2).toUpperCase()}
             </div>
-            <div>
-              <h1 className="text-sm font-bold text-white">{bot.name}</h1>
-              <p className="text-[11px] text-slate-400">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-[14.5px] font-semibold truncate" style={{ color: "var(--heading)" }}>
+                  {bot.name}
+                </span>
+                {listening && (
+                  <span className="vitoz-pill vitoz-pill-danger">
+                    <span className="flex items-center gap-0.5 h-3">
+                      <span className="vitoz-wave-bar h-2" style={{ animationDelay: "0ms" }} />
+                      <span className="vitoz-wave-bar h-3" style={{ animationDelay: "150ms" }} />
+                      <span className="vitoz-wave-bar h-2" style={{ animationDelay: "300ms" }} />
+                    </span>
+                    Listening
+                  </span>
+                )}
+                {speaking && !listening && (
+                  <span className="vitoz-pill vitoz-pill-violet">
+                    <span className="flex items-center gap-0.5 h-3">
+                      <span className="vitoz-wave-bar h-2" style={{ animationDelay: "0ms" }} />
+                      <span className="vitoz-wave-bar h-3" style={{ animationDelay: "150ms" }} />
+                      <span className="vitoz-wave-bar h-2" style={{ animationDelay: "300ms" }} />
+                    </span>
+                    Speaking
+                  </span>
+                )}
+              </div>
+              <div className="vitoz-mono text-[11px] truncate" style={{ color: "var(--text-subtle)" }}>
                 {bot.llm_model} · {bot.voice_config.voice_name} ({bot.voice_config.speed}x)
-              </p>
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <label className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 cursor-pointer">
-              <input type="checkbox" checked={useWorkflow} onChange={(e) => setUseWorkflow(e.target.checked)} className="accent-indigo-500" />
-              Workflow
-            </label>
-            <label className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 cursor-pointer">
-              <input type="checkbox" checked={useRag} onChange={(e) => setUseRag(e.target.checked)} className="accent-sky-500" />
-              RAG
-            </label>
-            <label className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 cursor-pointer">
-              <input type="checkbox" checked={useMemory} onChange={(e) => setUseMemory(e.target.checked)} className="accent-emerald-500" />
-              Memory
-            </label>
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            {[
+              { label: "Workflow", checked: useWorkflow, set: setUseWorkflow },
+              { label: "RAG", checked: useRag, set: setUseRag },
+              { label: "Memory", checked: useMemory, set: setUseMemory },
+            ].map((toggle) => (
+              <label
+                key={toggle.label}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 cursor-pointer transition"
+                style={{
+                  backgroundColor: "var(--surface)",
+                  border: `1px solid ${toggle.checked ? "var(--primary-border)" : "var(--border)"}`,
+                  borderRadius: "var(--radius-sm)",
+                  color: "var(--heading)",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={toggle.checked}
+                  onChange={(e) => toggle.set(e.target.checked)}
+                  className="vitoz-checkbox"
+                />
+                {toggle.label}
+              </label>
+            ))}
+
             <button
+              type="button"
               onClick={() => {
                 setMuted((m) => !m);
                 if (!muted) stopSpeaking();
               }}
-              className="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white cursor-pointer"
+              className="vitoz-icon-btn"
+              style={{ width: 32, height: 32 }}
               title={muted ? "Unmute TTS" : "Mute TTS"}
+              aria-label={muted ? "Unmute TTS" : "Mute TTS"}
             >
-              {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+              {muted ? (
+                <VolumeX className="w-4 h-4" style={{ color: "var(--danger)" }} />
+              ) : (
+                <Volume2 className="w-4 h-4" style={{ color: "var(--success)" }} />
+              )}
             </button>
+
             <button
+              type="button"
               onClick={() => {
                 stopSpeaking();
                 setConversationId(null);
                 setLastTurn(null);
                 setMessages([{ id: "greeting", role: "assistant", content: bot.greeting_message }]);
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1 cursor-pointer"
+              className="vitoz-btn vitoz-btn-secondary vitoz-btn-sm"
             >
-              <RotateCcw className="w-3.5 h-3.5" /> New Chat
+              <RotateCcw className="w-3.5 h-3.5" /> Reset
             </button>
           </div>
         </div>
 
         {quickToast && (
-          <div className="mx-4 mt-3 px-3.5 py-2 rounded-lg bg-emerald-950/90 border border-emerald-700/60 text-emerald-200 text-xs">
-            {quickToast}
+          <div className="mx-5 mt-3 vitoz-alert vitoz-alert-success text-[12.5px]" role="status">
+            <span>{quickToast}</span>
           </div>
         )}
 
-        {/* Messages */}
+        {/* Messages Stream */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {messages.map((m) => (
-            <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
-              <div
-                className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                  m.role === "user"
-                    ? "bg-indigo-600 text-white rounded-br-sm"
-                    : "bg-slate-950 border border-slate-800 text-slate-100 rounded-bl-sm"
-                }`}
-              >
-                <p className="whitespace-pre-wrap">{m.content}</p>
-                {m.role === "assistant" && (
-                  <div className="flex flex-wrap items-center gap-3 mt-2 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
-                    <button
-                      onClick={() =>
-                        speakText(
-                          m.spoken_text || m.content,
-                          bot.voice_config,
-                          m.turn?.tts,
-                          () => setSpeaking(true),
-                          () => setSpeaking(false)
-                        )
-                      }
-                      className="hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
+          {messages.map((m) => {
+            const isUser = m.role === "user";
+            return (
+              <div key={m.id} className={`flex flex-col ${isUser ? "items-end" : "items-start"} vitoz-animate-in`}>
+                <div
+                  className="max-w-[85%] px-4 py-3 text-[13.5px] leading-relaxed"
+                  style={{
+                    borderRadius: isUser ? "12px 12px 3px 12px" : "12px 12px 12px 3px",
+                    backgroundColor: isUser ? "var(--cta-bg)" : "var(--surface-muted)",
+                    color: isUser ? "var(--cta-text)" : "var(--heading)",
+                    border: isUser ? "1px solid transparent" : "1px solid var(--border)",
+                    boxShadow: "var(--shadow-xs)",
+                  }}
+                >
+                  <p className="whitespace-pre-wrap m-0">{m.content}</p>
+                  {!isUser && (
+                    <div
+                      className="flex flex-wrap items-center gap-3.5 mt-2.5 pt-2 text-[11.5px]"
+                      style={{
+                        borderTop: "1px solid var(--border)",
+                        color: "var(--text-subtle)",
+                      }}
                     >
-                      <Volume2 className="w-3 h-3" /> Replay Voice
-                    </button>
-                    {m.userPrompt && (
                       <button
-                        onClick={() => handleQuickOverride(m)}
-                        className="hover:text-emerald-300 flex items-center gap-1 cursor-pointer"
+                        type="button"
+                        onClick={() =>
+                          speakText(
+                            m.spoken_text || m.content,
+                            bot.voice_config,
+                            m.turn?.tts,
+                            () => setSpeaking(true),
+                            () => setSpeaking(false)
+                          )
+                        }
+                        className="flex items-center gap-1 font-medium cursor-pointer hover:underline"
+                        style={{ color: "var(--primary)", background: "none", border: "none", padding: 0 }}
                       >
-                        <Shield className="w-3 h-3" /> Override Response
+                        <Volume2 className="w-3.5 h-3.5" /> Replay Voice
                       </button>
-                    )}
-                    {m.turn?.latency && (
-                      <span className="ml-auto font-mono text-slate-500">
-                        {m.turn.latency.engine} · {m.turn.latency.total_ms}ms
-                      </span>
-                    )}
-                  </div>
-                )}
+                      {m.userPrompt && (
+                        <button
+                          type="button"
+                          onClick={() => openQuickOverride(m)}
+                          className="flex items-center gap-1 font-medium cursor-pointer hover:underline"
+                          style={{ color: "var(--heading)", background: "none", border: "none", padding: 0 }}
+                        >
+                          <Shield className="w-3.5 h-3.5" /> Override Reply
+                        </button>
+                      )}
+                      {m.turn?.latency && (
+                        <span className="ml-auto vitoz-mono text-[10.5px]" style={{ color: "var(--text-subtle)" }}>
+                          {m.turn.latency.engine} · {m.turn.latency.total_ms}ms
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {sending && (
+            <div className="flex justify-start">
+              <div
+                className="px-4 py-2.5 text-[12.5px] flex items-center gap-2"
+                style={{
+                  borderRadius: "10px",
+                  backgroundColor: "var(--primary-soft)",
+                  border: "1px solid var(--primary-border)",
+                  color: "var(--primary)",
+                }}
+              >
+                <span className="flex items-center gap-0.5 h-3">
+                  <span className="vitoz-wave-bar h-2" style={{ animationDelay: "0ms" }} />
+                  <span className="vitoz-wave-bar h-3" style={{ animationDelay: "120ms" }} />
+                  <span className="vitoz-wave-bar h-2" style={{ animationDelay: "240ms" }} />
+                </span>
+                Thinking &amp; running workflow...
               </div>
             </div>
-          ))}
+          )}
 
           {interimText && (
             <div className="flex justify-end">
-              <div className="px-4 py-2 rounded-2xl bg-indigo-950/60 border border-indigo-700/60 text-indigo-200 text-xs italic">
+              <div
+                className="px-3.5 py-2 text-[12.5px] italic"
+                style={{
+                  borderRadius: "var(--radius-sm)",
+                  backgroundColor: "var(--primary-soft)",
+                  border: "1px solid var(--primary-border)",
+                  color: "var(--heading)",
+                }}
+              >
                 Listening: "{interimText}"...
               </div>
             </div>
@@ -312,19 +430,36 @@ export const PlaygroundPage: React.FC<Props> = ({ bot }) => {
           <div ref={endRef} />
         </div>
 
-        {/* Voice Orb & Input Bar */}
-        <div className="p-4 border-t border-slate-800 bg-slate-950/70 space-y-3">
-          <div className="flex items-center gap-3">
+        {/* Voice & Text Composer */}
+        <div
+          className="p-4 space-y-2.5"
+          style={{
+            borderTop: "1px solid var(--border)",
+            backgroundColor: "var(--surface-muted)",
+          }}
+        >
+          <div className="flex items-center gap-2.5">
             <button
+              type="button"
               onClick={toggleMic}
-              className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 transition shadow-lg cursor-pointer ${
-                listening
-                  ? "bg-rose-600 hover:bg-rose-500 animate-pulse shadow-rose-900/70"
-                  : "bg-indigo-600 hover:bg-indigo-500 shadow-indigo-950/70"
-              }`}
+              aria-label={listening ? "Stop listening" : "Speak to bot"}
               title={listening ? "Stop Listening" : "Speak to Bot"}
+              className={`vitoz-btn shrink-0 ${listening ? "" : "vitoz-btn-violet"}`}
+              style={{
+                width: 42,
+                height: 42,
+                padding: 0,
+                borderRadius: "8px",
+                ...(listening
+                  ? {
+                      backgroundColor: "var(--danger)",
+                      borderColor: "var(--danger)",
+                      color: "#ffffff",
+                    }
+                  : {}),
+              }}
             >
-              {listening ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5 text-white" />}
+              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
             </button>
 
             <form
@@ -332,14 +467,16 @@ export const PlaygroundPage: React.FC<Props> = ({ bot }) => {
                 e.preventDefault();
                 sendMessage(input);
               }}
-              className="flex-1 flex gap-2"
+              className="flex-1 flex items-center gap-2"
             >
               <input
-                placeholder={listening ? "Listening to your microphone..." : "Type a message or click the mic to speak..."}
+                aria-label="Message input"
+                placeholder={listening ? "Listening to your microphone..." : "Type a message or click the microphone to talk..."}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 disabled={sending}
-                className="flex-1 px-4 py-3 rounded-xl bg-slate-900 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500"
+                className="vitoz-input flex-1"
+                style={{ height: 42 }}
               />
               {speaking && (
                 <button
@@ -348,7 +485,8 @@ export const PlaygroundPage: React.FC<Props> = ({ bot }) => {
                     stopSpeaking();
                     setSpeaking(false);
                   }}
-                  className="px-3.5 py-2 rounded-xl bg-rose-950 border border-rose-700 text-rose-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  className="vitoz-btn vitoz-btn-danger"
+                  style={{ height: 42 }}
                 >
                   <Square className="w-3.5 h-3.5" /> Interrupt
                 </button>
@@ -356,51 +494,83 @@ export const PlaygroundPage: React.FC<Props> = ({ bot }) => {
               <button
                 type="submit"
                 disabled={sending || !input.trim()}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="vitoz-btn vitoz-btn-primary"
+                style={{ height: 42 }}
               >
                 <Send className="w-4 h-4" /> Send
               </button>
             </form>
           </div>
-          <div className="flex flex-wrap gap-2 text-[11px] text-slate-400">
-            <span>Try asking:</span>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+            <span className="vitoz-mono text-[10px] uppercase tracking-wider mr-1" style={{ color: "var(--text-subtle)" }}>
+              Try:
+            </span>
             {[
               "What is your cost?",
               "Tell me about the platform guide",
-              "My name is Alex and I prefer concise replies",
               "Book an appointment for tomorrow, alex@example.com",
             ].map((sample) => (
               <button
                 key={sample}
+                type="button"
                 onClick={() => sendMessage(sample)}
-                className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 cursor-pointer"
+                className="px-2.5 py-1 text-[11.5px] cursor-pointer transition hover:border-[var(--primary-border)]"
+                style={{
+                  backgroundColor: "var(--surface)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "999px",
+                  color: "var(--text)",
+                }}
               >
-                "{sample}"
+                {sample}
               </button>
             ))}
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Live Inspector Drawer */}
-      <div className="lg:col-span-4 flex flex-col bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden">
-        <div className="grid grid-cols-4 border-b border-slate-800 text-[11px] font-semibold">
+      {/* Right-Hand Orchestration & Telemetry Inspector */}
+      <aside
+        className="lg:col-span-4 vitoz-card flex flex-col overflow-hidden"
+        style={{ height: "calc(100vh - 138px)", minHeight: "540px" }}
+      >
+        <div
+          className="px-4 py-3 flex items-center justify-between"
+          style={{ borderBottom: "1px solid var(--border)" }}
+        >
+          <span className="vitoz-mono text-[11px] uppercase tracking-wider font-semibold" style={{ color: "var(--heading)" }}>
+            Live Turn Inspector
+          </span>
+          {lastTurn && (
+            <span className="vitoz-pill vitoz-pill-success vitoz-mono text-[10.5px]">
+              {lastTurn.latency.total_ms} ms
+            </span>
+          )}
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Turn inspector"
+          className="grid grid-cols-4"
+          style={{ borderBottom: "1px solid var(--border)" }}
+        >
           {[
-            { id: "trace", label: "Workflow", icon: GitBranch },
+            { id: "trace", label: "Trace", icon: GitBranch },
             { id: "rag", label: "RAG", icon: BookOpen },
             { id: "latency", label: "Latency", icon: Activity },
             { id: "memory", label: "Memory", icon: Brain },
           ].map((tab) => {
             const Icon = tab.icon;
+            const selected = inspectorTab === tab.id;
             return (
               <button
                 key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
                 onClick={() => setInspectorTab(tab.id as any)}
-                className={`py-3 flex flex-col items-center gap-1 border-b-2 transition cursor-pointer ${
-                  inspectorTab === tab.id
-                    ? "border-indigo-500 text-indigo-300 bg-slate-950/60"
-                    : "border-transparent text-slate-400 hover:text-slate-200"
-                }`}
+                className="vitoz-tab-btn flex-col py-2.5 text-[11px]"
               >
                 <Icon className="w-3.5 h-3.5" />
                 {tab.label}
@@ -409,47 +579,83 @@ export const PlaygroundPage: React.FC<Props> = ({ bot }) => {
           })}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 text-xs space-y-3">
+        <div role="tabpanel" className="flex-1 overflow-y-auto p-4 text-[12.5px] space-y-3.5">
           {!lastTurn ? (
-            <p className="text-slate-500 leading-relaxed">
-              Send a voice or text message to inspect the live workflow node path, retrieved RAG chunks, turn latency breakdown, and extracted user memories.
-            </p>
+            <div className="vitoz-empty mt-4">
+              Send a voice or text turn to inspect the live workflow execution path, retrieved knowledge chunks, latency waterfall, and extracted user memories.
+            </div>
           ) : (
             <>
               {inspectorTab === "trace" && (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {lastTurn.override_hit && (
-                    <div className="p-3 rounded-lg bg-amber-950/60 border border-amber-700/60 text-amber-200">
-                      <p className="font-semibold">Deterministic Override Triggered</p>
-                      <p className="mt-1 font-mono text-[11px]">
+                    <div className="vitoz-alert vitoz-alert-violet flex-col items-start gap-1">
+                      <span className="font-semibold text-[12px]">Deterministic Override Matched</span>
+                      <span className="vitoz-mono text-[11px]">
                         [{lastTurn.override_hit.rule_type}] "{lastTurn.override_hit.pattern}"
-                      </p>
+                      </span>
                     </div>
                   )}
+
+                  {/* Vertical Execution Timeline (Inspired by AgentOS Active Workflow) */}
                   <div>
-                    <p className="text-slate-400 uppercase font-semibold text-[10px] mb-2">Execution Path</p>
-                    <div className="space-y-2">
-                      {lastTurn.workflow_trace.map((step, i) => (
-                        <div
-                          key={`${step.node_id}-${i}`}
-                          className={`p-2.5 rounded-lg border flex items-center justify-between ${
-                            step.node_id === lastTurn.active_node_id
-                              ? "bg-indigo-950/70 border-indigo-500 text-white"
-                              : "bg-slate-950 border-slate-800 text-slate-300"
-                          }`}
-                        >
-                          <span className="font-medium">{step.label}</span>
-                          <span className="font-mono text-[10px] uppercase text-indigo-300">{step.node_type}</span>
-                        </div>
-                      ))}
-                      {lastTurn.workflow_trace.length === 0 && (
-                        <p className="text-slate-500">No workflow nodes executed on this turn.</p>
-                      )}
-                    </div>
+                    <p
+                      className="vitoz-mono uppercase font-medium text-[10.5px] tracking-wider mb-2.5"
+                      style={{ color: "var(--text-subtle)" }}
+                    >
+                      Execution Timeline
+                    </p>
+                    {lastTurn.workflow_trace.length === 0 ? (
+                      <div className="vitoz-empty">No workflow nodes executed on this turn.</div>
+                    ) : (
+                      <div className="space-y-2 relative">
+                        {lastTurn.workflow_trace.map((step, i) => {
+                          const isActive = step.node_id === lastTurn.active_node_id;
+                          return (
+                            <div
+                              key={`${step.node_id}-${i}`}
+                              className="p-2.5 flex items-center justify-between gap-2 transition"
+                              style={{
+                                borderRadius: "var(--radius-sm)",
+                                backgroundColor: isActive ? "var(--primary-soft)" : "var(--surface-muted)",
+                                border: `1px solid ${isActive ? "var(--primary-border)" : "var(--border)"}`,
+                              }}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <CheckCircle2
+                                  className="w-3.5 h-3.5 shrink-0"
+                                  style={{ color: isActive ? "var(--primary)" : "var(--success)" }}
+                                />
+                                <span className="font-medium truncate" style={{ color: "var(--heading)" }}>
+                                  {step.label}
+                                </span>
+                              </div>
+                              <span className="vitoz-pill vitoz-pill-violet vitoz-mono uppercase text-[10px]">
+                                {step.node_type}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
+
                   <div>
-                    <p className="text-slate-400 uppercase font-semibold text-[10px] mb-1.5">Session Variables</p>
-                    <pre className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-emerald-300 overflow-x-auto">
+                    <p
+                      className="vitoz-mono uppercase font-medium text-[10.5px] tracking-wider mb-1.5"
+                      style={{ color: "var(--text-subtle)" }}
+                    >
+                      Session Variables
+                    </p>
+                    <pre
+                      className="p-3 text-[11px] vitoz-mono overflow-x-auto m-0"
+                      style={{
+                        borderRadius: "var(--radius-sm)",
+                        backgroundColor: "var(--surface-muted)",
+                        border: "1px solid var(--border)",
+                        color: "var(--heading)",
+                      }}
+                    >
                       {JSON.stringify(lastTurn.variables, null, 2)}
                     </pre>
                   </div>
@@ -459,16 +665,20 @@ export const PlaygroundPage: React.FC<Props> = ({ bot }) => {
               {inspectorTab === "rag" && (
                 <div className="space-y-2.5">
                   {lastTurn.rag_chunks.map((c, idx) => (
-                    <div key={idx} className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
-                      <div className="flex justify-between">
-                        <span className="font-semibold text-sky-300">{c.filename}</span>
-                        <span className="font-mono text-emerald-300">{c.score}</span>
+                    <div key={idx} className="vitoz-surface-muted p-3 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold truncate" style={{ color: "var(--heading)" }}>
+                          {c.filename}
+                        </span>
+                        <span className="vitoz-pill vitoz-pill-success vitoz-mono">{c.score}</span>
                       </div>
-                      <p className="text-slate-300 leading-relaxed">{c.content}</p>
+                      <p className="leading-relaxed m-0" style={{ color: "var(--text)" }}>
+                        {c.content}
+                      </p>
                     </div>
                   ))}
                   {lastTurn.rag_chunks.length === 0 && (
-                    <p className="text-slate-500">No knowledge base chunks matched this turn.</p>
+                    <div className="vitoz-empty">No knowledge base chunks matched this turn.</div>
                   )}
                 </div>
               )}
@@ -476,32 +686,46 @@ export const PlaygroundPage: React.FC<Props> = ({ bot }) => {
               {inspectorTab === "latency" && (
                 <div className="space-y-2.5">
                   {[
-                    { label: "Memory Lookup & Extract", val: lastTurn.latency.memory_ms, color: "bg-emerald-500" },
-                    { label: "Workflow & RAG Retrieval", val: lastTurn.latency.workflow_rag_ms, color: "bg-sky-500" },
-                    { label: "LLM Generation", val: lastTurn.latency.llm_ms, color: "bg-indigo-500" },
-                    { label: "TTS Synthesis Prep", val: lastTurn.latency.tts_ms, color: "bg-amber-500" },
+                    { label: "Memory Lookup & Extract", val: lastTurn.latency.memory_ms, color: "var(--success)" },
+                    { label: "Workflow & RAG Retrieval", val: lastTurn.latency.workflow_rag_ms, color: "var(--info)" },
+                    { label: "LLM Generation", val: lastTurn.latency.llm_ms, color: "var(--primary)" },
+                    { label: "TTS Synthesis Prep", val: lastTurn.latency.tts_ms, color: "var(--layer-voice)" },
                   ].map((row) => (
-                    <div key={row.label} className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-1.5">
+                    <div key={row.label} className="vitoz-surface-muted p-3 space-y-1.5">
                       <div className="flex justify-between">
-                        <span className="text-slate-300">{row.label}</span>
-                        <span className="font-mono text-white">{row.val} ms</span>
+                        <span style={{ color: "var(--text)" }}>{row.label}</span>
+                        <span className="vitoz-mono font-semibold" style={{ color: "var(--heading)" }}>
+                          {row.val} ms
+                        </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-1.5 overflow-hidden rounded-full"
+                        style={{ backgroundColor: "var(--border)" }}
+                      >
                         <div
-                          className={`h-full ${row.color}`}
+                          className="h-full rounded-full transition-all"
                           style={{
+                            backgroundColor: row.color,
                             width: `${Math.min(100, Math.max(4, (row.val / Math.max(lastTurn.latency.total_ms, 1)) * 100))}%`,
                           }}
                         />
                       </div>
                     </div>
                   ))}
-                  <div className="p-3 rounded-lg bg-indigo-950/60 border border-indigo-700/60 flex justify-between font-semibold text-white">
+                  <div
+                    className="p-3.5 flex justify-between font-semibold"
+                    style={{
+                      borderRadius: "var(--radius-sm)",
+                      backgroundColor: "var(--primary-soft)",
+                      border: "1px solid var(--primary-border)",
+                      color: "var(--heading)",
+                    }}
+                  >
                     <span>Total Backend Latency</span>
-                    <span className="font-mono">{lastTurn.latency.total_ms} ms</span>
+                    <span className="vitoz-mono">{lastTurn.latency.total_ms} ms</span>
                   </div>
-                  <p className="text-[11px] text-slate-400">
-                    Active Engine: <span className="font-mono text-indigo-300">{lastTurn.latency.engine}</span>
+                  <p className="vitoz-helper m-0">
+                    Active Engine: <span className="vitoz-mono font-semibold">{lastTurn.latency.engine}</span>
                   </p>
                 </div>
               )}
@@ -509,25 +733,77 @@ export const PlaygroundPage: React.FC<Props> = ({ bot }) => {
               {inspectorTab === "memory" && (
                 <div className="space-y-2.5">
                   {lastTurn.new_memories.length > 0 && (
-                    <div className="p-2.5 rounded-lg bg-emerald-950/60 border border-emerald-700/60 text-emerald-200">
-                      Extracted {lastTurn.new_memories.length} new fact(s) from your last message!
+                    <div className="vitoz-alert vitoz-alert-success text-[12px]">
+                      Extracted {lastTurn.new_memories.length} new fact(s) from your last message.
                     </div>
                   )}
                   {lastTurn.memories.map((m) => (
-                    <div key={m.id} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
-                      <span className="text-[10px] font-mono uppercase text-indigo-300">{m.category}</span>
-                      <p className="text-slate-200 mt-0.5">{m.fact}</p>
+                    <div key={m.id} className="vitoz-surface-muted p-3 space-y-1">
+                      <span className="vitoz-pill vitoz-pill-violet vitoz-mono uppercase text-[10px]">
+                        {m.category}
+                      </span>
+                      <p className="m-0" style={{ color: "var(--heading)" }}>
+                        {m.fact}
+                      </p>
                     </div>
                   ))}
                   {lastTurn.memories.length === 0 && (
-                    <p className="text-slate-500">No user memories saved yet.</p>
+                    <div className="vitoz-empty">No user memories saved yet.</div>
                   )}
                 </div>
               )}
             </>
           )}
         </div>
-      </div>
+      </aside>
+
+      {/* Quick Response Override Modal */}
+      <Modal
+        open={Boolean(overrideTarget)}
+        onClose={() => setOverrideTarget(null)}
+        title="Create Deterministic Response Override"
+        description={
+          overrideTarget?.userPrompt
+            ? `Triggers whenever a user message contains "${overrideTarget.userPrompt}".`
+            : undefined
+        }
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setOverrideTarget(null)}
+              className="vitoz-btn vitoz-btn-secondary vitoz-btn-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="quick-override-form"
+              disabled={savingOverride || !overrideReply.trim()}
+              className="vitoz-btn vitoz-btn-primary vitoz-btn-sm"
+            >
+              {savingOverride ? "Saving..." : "Save Override"}
+            </button>
+          </>
+        }
+      >
+        <form id="quick-override-form" onSubmit={handleSaveQuickOverride} className="space-y-3">
+          <div>
+            <label htmlFor="override-reply-input" className="vitoz-label">
+              Exact Bot Response
+            </label>
+            <textarea
+              id="override-reply-input"
+              rows={4}
+              value={overrideReply}
+              onChange={(e) => setOverrideReply(e.target.value)}
+              className="vitoz-textarea"
+              required
+            />
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

@@ -17,31 +17,54 @@ import {
 import { GitBranch, Plus, Save, Trash2 } from "lucide-react";
 import { api } from "../api";
 import type { Bot, WorkflowItem } from "../types";
+import type { ThemeMode } from "../utils/theme";
 
-const NODE_COLORS: Record<string, string> = {
-  start: "border-emerald-500 bg-emerald-950/80 text-emerald-200",
-  condition: "border-amber-500 bg-amber-950/80 text-amber-200",
-  rag: "border-sky-500 bg-sky-950/80 text-sky-200",
-  extract: "border-purple-500 bg-purple-950/80 text-purple-200",
-  action: "border-orange-500 bg-orange-950/80 text-orange-200",
-  conversation: "border-indigo-500 bg-indigo-950/80 text-indigo-200",
-  static_speak: "border-teal-500 bg-teal-950/80 text-teal-200",
-  end: "border-rose-500 bg-rose-950/80 text-rose-200",
+const NODE_ACCENTS: Record<string, string> = {
+  start: "var(--success)",
+  condition: "var(--layer-voice)",
+  rag: "var(--info)",
+  extract: "var(--primary)",
+  action: "var(--text-subtle)",
+  conversation: "var(--primary)",
+  static_speak: "var(--success)",
+  end: "var(--danger)",
 };
 
 const StudioNode: React.FC<NodeProps> = ({ data, selected }) => {
   const ntype = String(data.nodeType || "conversation");
-  const color = NODE_COLORS[ntype] || NODE_COLORS.conversation;
+  const accent = NODE_ACCENTS[ntype] || "var(--primary)";
   return (
     <div
-      className={`px-4 py-2.5 rounded-xl border-2 min-w-44 shadow-lg transition ${color} ${
-        selected ? "ring-2 ring-white/80" : ""
-      }`}
+      className="px-3.5 py-2.5 min-w-44 transition"
+      style={{
+        backgroundColor: "var(--surface)",
+        color: "var(--heading)",
+        border: `1.5px solid ${selected ? "var(--primary)" : "var(--border-strong)"}`,
+        borderLeft: `4px solid ${accent}`,
+        borderRadius: "8px",
+        boxShadow: selected ? "var(--input-focus-ring)" : "var(--shadow-sm)",
+      }}
     >
-      {ntype !== "start" && <Handle type="target" position={Position.Left} className="!bg-slate-300 !w-2.5 !h-2.5" />}
-      <div className="text-[10px] font-mono uppercase tracking-wider opacity-80">{ntype}</div>
-      <div className="text-xs font-semibold text-white mt-0.5">{String(data.label || ntype)}</div>
-      {ntype !== "end" && <Handle type="source" position={Position.Right} className="!bg-slate-300 !w-2.5 !h-2.5" />}
+      {ntype !== "start" && (
+        <Handle
+          type="target"
+          position={Position.Left}
+          style={{ background: "var(--primary)", width: 9, height: 9, border: "2px solid var(--surface)" }}
+        />
+      )}
+      <div className="vitoz-mono text-[9.5px] uppercase tracking-wider font-semibold" style={{ color: accent }}>
+        {ntype}
+      </div>
+      <div className="text-[12.5px] font-semibold mt-0.5" style={{ color: "var(--heading)" }}>
+        {String(data.label || ntype)}
+      </div>
+      {ntype !== "end" && (
+        <Handle
+          type="source"
+          position={Position.Right}
+          style={{ background: "var(--primary)", width: 9, height: 9, border: "2px solid var(--surface)" }}
+        />
+      )}
     </div>
   );
 };
@@ -49,26 +72,28 @@ const StudioNode: React.FC<NodeProps> = ({ data, selected }) => {
 const nodeTypes = { studioNode: StudioNode };
 
 const PALETTE = [
-  { type: "condition", label: "Condition Router" },
-  { type: "rag", label: "RAG Knowledge" },
-  { type: "extract", label: "Extract Variable" },
-  { type: "action", label: "Action / Webhook" },
-  { type: "conversation", label: "AI Conversation" },
-  { type: "static_speak", label: "Static Speak" },
-  { type: "end", label: "End Call" },
+  { type: "condition", label: "Condition Router", color: "var(--layer-voice)" },
+  { type: "rag", label: "RAG Knowledge", color: "var(--info)" },
+  { type: "extract", label: "Extract Variable", color: "var(--primary)" },
+  { type: "action", label: "Action / Webhook", color: "var(--text-subtle)" },
+  { type: "conversation", label: "AI Conversation", color: "var(--primary)" },
+  { type: "static_speak", label: "Static Speak", color: "var(--success)" },
+  { type: "end", label: "End Call", color: "var(--danger)" },
 ];
 
 interface Props {
   bot: Bot;
+  theme?: ThemeMode;
 }
 
-export const WorkflowBuilderPage: React.FC<Props> = ({ bot }) => {
+export const WorkflowBuilderPage: React.FC<Props> = ({ bot, theme = "light" }) => {
   const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
   const [activeWf, setActiveWf] = useState<WorkflowItem | null>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState("");
 
   const loadWorkflows = async () => {
@@ -127,17 +152,22 @@ export const WorkflowBuilderPage: React.FC<Props> = ({ bot }) => {
   };
 
   const handleSave = async () => {
-    if (!activeWf) return;
-    const updated = await api.updateWorkflow(activeWf.id, {
-      name: activeWf.name,
-      description: activeWf.description,
-      graph: { nodes, edges },
-      is_active: true,
-    });
-    setActiveWf(updated);
-    setWorkflows((prev) => prev.map((w) => (w.id === updated.id ? updated : { ...w, is_active: false })));
-    setToast(`Saved "${updated.name}" (v${updated.version}) and set active!`);
-    setTimeout(() => setToast(""), 2600);
+    if (!activeWf || saving) return;
+    setSaving(true);
+    try {
+      const updated = await api.updateWorkflow(activeWf.id, {
+        name: activeWf.name,
+        description: activeWf.description,
+        graph: { nodes, edges },
+        is_active: true,
+      });
+      setActiveWf(updated);
+      setWorkflows((prev) => prev.map((w) => (w.id === updated.id ? updated : { ...w, is_active: false })));
+      setToast(`Saved "${updated.name}" (v${updated.version}) and set active.`);
+      setTimeout(() => setToast(""), 2600);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleCreateNew = async () => {
@@ -157,6 +187,8 @@ export const WorkflowBuilderPage: React.FC<Props> = ({ bot }) => {
     setActiveWf(created);
     setNodes(created.graph.nodes);
     setEdges(created.graph.edges);
+    setToast(`Created and activated "${created.name}".`);
+    setTimeout(() => setToast(""), 2600);
   };
 
   const selectedNode = nodes.find((n) => n.id === selectedNodeId) || null;
@@ -181,18 +213,31 @@ export const WorkflowBuilderPage: React.FC<Props> = ({ bot }) => {
   };
 
   return (
-    <div className="h-[calc(100vh-1rem)] flex flex-col p-4 gap-3">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-xl px-4 py-3">
+    <div className="flex flex-col gap-4" style={{ minHeight: "calc(100vh - 138px)" }}>
+      {/* Orchestration Toolbar */}
+      <div
+        className="vitoz-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
+        style={{ background: "var(--bg-hero)" }}
+      >
         <div className="flex items-center gap-3">
-          <GitBranch className="w-5 h-5 text-indigo-400" />
+          <div
+            className="w-9 h-9 rounded-lg flex items-center justify-center"
+            style={{ backgroundColor: "var(--primary-soft)", color: "var(--primary)", border: "1px solid var(--primary-border)" }}
+          >
+            <GitBranch className="w-4 h-4" />
+          </div>
           <div>
-            <h1 className="text-base font-bold text-white">Visual Workflow Builder</h1>
-            <p className="text-xs text-slate-400">Drag nodes, connect branches, set routing conditions, and save live without touching code.</p>
+            <div className="text-[15px] font-semibold" style={{ color: "var(--heading)" }}>
+              {activeWf ? activeWf.name : "Workflow Canvas"}
+            </div>
+            <div className="vitoz-helper">
+              Connect nodes, define conditional branches, and activate live.
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select
+            aria-label="Select workflow"
             value={activeWf?.id || ""}
             onChange={(e) => {
               const wf = workflows.find((w) => w.id === e.target.value) || null;
@@ -202,7 +247,8 @@ export const WorkflowBuilderPage: React.FC<Props> = ({ bot }) => {
               setSelectedNodeId(null);
               setSelectedEdgeId(null);
             }}
-            className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
+            className="vitoz-select"
+            style={{ width: "auto", minWidth: 210, height: 32, fontSize: 12.5 }}
           >
             {workflows.map((w) => (
               <option key={w.id} value={w.id}>
@@ -210,44 +256,54 @@ export const WorkflowBuilderPage: React.FC<Props> = ({ bot }) => {
               </option>
             ))}
           </select>
-          <button
-            onClick={handleCreateNew}
-            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1 border border-slate-700 cursor-pointer"
-          >
+          <button type="button" onClick={handleCreateNew} className="vitoz-btn vitoz-btn-secondary vitoz-btn-sm">
             <Plus className="w-3.5 h-3.5" /> New Flow
           </button>
           <button
+            type="button"
             onClick={handleSave}
-            className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            disabled={!activeWf || saving}
+            className="vitoz-btn vitoz-btn-primary vitoz-btn-sm"
           >
-            <Save className="w-3.5 h-3.5" /> Save & Activate
+            <Save className="w-3.5 h-3.5" /> {saving ? "Saving..." : "Save & Activate"}
           </button>
         </div>
       </div>
 
       {toast && (
-        <div className="px-4 py-2 rounded-lg bg-emerald-950/80 border border-emerald-700/60 text-emerald-200 text-xs">
-          {toast}
+        <div className="vitoz-alert vitoz-alert-success text-[12.5px]" role="status">
+          <span>{toast}</span>
         </div>
       )}
 
       {/* Node Palette */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mr-1">Add Node:</span>
+      <div className="vitoz-card px-4 py-2.5 flex flex-wrap items-center gap-2">
+        <span
+          className="vitoz-mono text-[10.5px] uppercase tracking-wider font-medium mr-1"
+          style={{ color: "var(--text-subtle)" }}
+        >
+          Add Node:
+        </span>
         {PALETTE.map((item) => (
           <button
             key={item.type}
+            type="button"
             onClick={() => addNode(item.type, item.label)}
-            className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs text-slate-200 flex items-center gap-1 cursor-pointer"
+            className="vitoz-btn vitoz-btn-secondary vitoz-btn-sm"
+            style={{ height: 30, fontSize: 12 }}
           >
-            <Plus className="w-3 h-3 text-indigo-400" /> {item.label}
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }} />
+            {item.label}
           </button>
         ))}
       </div>
 
       {/* Canvas + Inspector */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-4 gap-3 min-h-0">
-        <div className="lg:col-span-3 rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-4 gap-4" style={{ minHeight: "480px" }}>
+        <div
+          className="lg:col-span-3 vitoz-card overflow-hidden"
+          style={{ backgroundColor: "var(--surface-muted)", minHeight: 480 }}
+        >
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -269,190 +325,235 @@ export const WorkflowBuilderPage: React.FC<Props> = ({ bot }) => {
             }}
             fitView
           >
-            <Background color="#1e293b" gap={18} />
+            <Background color={theme === "dark" ? "rgba(223,232,255,0.14)" : "#d5d8e2"} gap={20} />
             <Controls />
-            <MiniMap nodeColor="#6366f1" maskColor="rgba(2,6,23,0.75)" />
+            <MiniMap
+              nodeColor={theme === "dark" ? "#a95ef8" : "#7c3aed"}
+              maskColor={theme === "dark" ? "rgba(12, 15, 22, 0.72)" : "rgba(250, 249, 252, 0.72)"}
+            />
           </ReactFlow>
         </div>
 
         {/* Property Inspector */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 overflow-y-auto space-y-4">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            {selectedNode ? "Node Properties" : selectedEdge ? "Branch Condition" : "Inspector"}
-          </h2>
+        <aside className="vitoz-card flex flex-col overflow-hidden">
+          <div className="vitoz-card-header">
+            <h2 className="vitoz-card-title">
+              {selectedNode ? "Node Properties" : selectedEdge ? "Branch Condition" : "Inspector"}
+            </h2>
+          </div>
 
-          {selectedNode && (
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block text-slate-400 mb-1">Label</label>
-                <input
-                  value={String(selectedNode.data.label || "")}
-                  onChange={(e) => updateNodeData({ label: e.target.value })}
-                  className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-white"
-                />
-              </div>
-
-              {selectedNode.data.nodeType === "conversation" && (
+          <div className="vitoz-card-body overflow-y-auto space-y-3.5">
+            {selectedNode && (
+              <div className="space-y-3">
                 <div>
-                  <label className="block text-slate-400 mb-1">Node Prompt Overlay</label>
-                  <textarea
-                    rows={5}
-                    value={String(selectedNode.data.prompt || "")}
-                    onChange={(e) => updateNodeData({ prompt: e.target.value })}
-                    className="w-full p-2.5 rounded bg-slate-950 border border-slate-800 text-white"
-                  />
-                </div>
-              )}
-
-              {(selectedNode.data.nodeType === "static_speak" || selectedNode.data.nodeType === "end") && (
-                <div>
-                  <label className="block text-slate-400 mb-1">Spoken Template (supports {"{{var}}"})</label>
-                  <textarea
-                    rows={4}
-                    value={String(selectedNode.data.template || "")}
-                    onChange={(e) => updateNodeData({ template: e.target.value })}
-                    className="w-full p-2.5 rounded bg-slate-950 border border-slate-800 text-white"
-                  />
-                </div>
-              )}
-
-              {selectedNode.data.nodeType === "extract" && (
-                <>
-                  <div>
-                    <label className="block text-slate-400 mb-1">Variable Name (e.g. email, date, name, phone)</label>
-                    <input
-                      value={String(selectedNode.data.variableName || "")}
-                      onChange={(e) => updateNodeData({ variableName: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-400 mb-1">Optional Custom Regex</label>
-                    <input
-                      placeholder="Leave blank for built-in smart extractor"
-                      value={String(selectedNode.data.regexPattern || "")}
-                      onChange={(e) => updateNodeData({ regexPattern: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-white font-mono"
-                    />
-                  </div>
-                </>
-              )}
-
-              {selectedNode.data.nodeType === "rag" && (
-                <div>
-                  <label className="block text-slate-400 mb-1">Top-K Chunks</label>
+                  <label htmlFor="wf-node-label" className="vitoz-label">
+                    Label
+                  </label>
                   <input
-                    type="number"
-                    min={1}
-                    max={10}
-                    value={Number(selectedNode.data.topK || 4)}
-                    onChange={(e) => updateNodeData({ topK: parseInt(e.target.value, 10) || 4 })}
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-white"
+                    id="wf-node-label"
+                    value={String(selectedNode.data.label || "")}
+                    onChange={(e) => updateNodeData({ label: e.target.value })}
+                    className="vitoz-input"
                   />
                 </div>
-              )}
 
-              {selectedNode.data.nodeType === "action" && (
-                <>
+                {selectedNode.data.nodeType === "conversation" && (
                   <div>
-                    <label className="block text-slate-400 mb-1">Set Session Variable Key</label>
-                    <input
-                      value={String(selectedNode.data.setVariableKey || "")}
-                      onChange={(e) => updateNodeData({ setVariableKey: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-white"
+                    <label htmlFor="wf-node-prompt" className="vitoz-label">
+                      Node Prompt Overlay
+                    </label>
+                    <textarea
+                      id="wf-node-prompt"
+                      rows={5}
+                      value={String(selectedNode.data.prompt || "")}
+                      onChange={(e) => updateNodeData({ prompt: e.target.value })}
+                      className="vitoz-textarea"
                     />
                   </div>
-                  <div>
-                    <label className="block text-slate-400 mb-1">Variable Value</label>
-                    <input
-                      value={String(selectedNode.data.setVariableValue || "")}
-                      onChange={(e) => updateNodeData({ setVariableValue: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-400 mb-1">Local Webhook URL (localhost only)</label>
-                    <input
-                      placeholder="http://127.0.0.1:9000/hook"
-                      value={String(selectedNode.data.webhookUrl || "")}
-                      onChange={(e) => updateNodeData({ webhookUrl: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-white font-mono"
-                    />
-                  </div>
-                </>
-              )}
+                )}
 
-              {selectedNode.data.nodeType !== "start" && (
+                {(selectedNode.data.nodeType === "static_speak" || selectedNode.data.nodeType === "end") && (
+                  <div>
+                    <label htmlFor="wf-node-template" className="vitoz-label">
+                      Spoken Template (supports {"{{var}}"})
+                    </label>
+                    <textarea
+                      id="wf-node-template"
+                      rows={4}
+                      value={String(selectedNode.data.template || "")}
+                      onChange={(e) => updateNodeData({ template: e.target.value })}
+                      className="vitoz-textarea"
+                    />
+                  </div>
+                )}
+
+                {selectedNode.data.nodeType === "extract" && (
+                  <>
+                    <div>
+                      <label htmlFor="wf-extract-var" className="vitoz-label">
+                        Variable Name (e.g. email, date, name, phone)
+                      </label>
+                      <input
+                        id="wf-extract-var"
+                        value={String(selectedNode.data.variableName || "")}
+                        onChange={(e) => updateNodeData({ variableName: e.target.value })}
+                        className="vitoz-input"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="wf-extract-regex" className="vitoz-label">
+                        Optional Custom Regex
+                      </label>
+                      <input
+                        id="wf-extract-regex"
+                        placeholder="Leave blank for built-in extractor"
+                        value={String(selectedNode.data.regexPattern || "")}
+                        onChange={(e) => updateNodeData({ regexPattern: e.target.value })}
+                        className="vitoz-input vitoz-mono"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {selectedNode.data.nodeType === "rag" && (
+                  <div>
+                    <label htmlFor="wf-rag-topk" className="vitoz-label">
+                      Top-K Chunks
+                    </label>
+                    <input
+                      id="wf-rag-topk"
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={Number(selectedNode.data.topK || 4)}
+                      onChange={(e) => updateNodeData({ topK: parseInt(e.target.value, 10) || 4 })}
+                      className="vitoz-input"
+                    />
+                  </div>
+                )}
+
+                {selectedNode.data.nodeType === "action" && (
+                  <>
+                    <div>
+                      <label htmlFor="wf-action-key" className="vitoz-label">
+                        Set Session Variable Key
+                      </label>
+                      <input
+                        id="wf-action-key"
+                        value={String(selectedNode.data.setVariableKey || "")}
+                        onChange={(e) => updateNodeData({ setVariableKey: e.target.value })}
+                        className="vitoz-input"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="wf-action-val" className="vitoz-label">
+                        Variable Value
+                      </label>
+                      <input
+                        id="wf-action-val"
+                        value={String(selectedNode.data.setVariableValue || "")}
+                        onChange={(e) => updateNodeData({ setVariableValue: e.target.value })}
+                        className="vitoz-input"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="wf-action-hook" className="vitoz-label">
+                        Local Webhook URL (localhost only)
+                      </label>
+                      <input
+                        id="wf-action-hook"
+                        placeholder="http://127.0.0.1:9000/hook"
+                        value={String(selectedNode.data.webhookUrl || "")}
+                        onChange={(e) => updateNodeData({ webhookUrl: e.target.value })}
+                        className="vitoz-input vitoz-mono"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {selectedNode.data.nodeType !== "start" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNodes((prev) => prev.filter((n) => n.id !== selectedNode.id));
+                      setEdges((prev) => prev.filter((e) => e.source !== selectedNode.id && e.target !== selectedNode.id));
+                      setSelectedNodeId(null);
+                    }}
+                    className="vitoz-btn vitoz-btn-danger w-full"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Delete Node
+                  </button>
+                )}
+              </div>
+            )}
+
+            {selectedEdge && (
+              <div className="space-y-3">
+                <div>
+                  <label htmlFor="wf-edge-label" className="vitoz-label">
+                    Edge Label
+                  </label>
+                  <input
+                    id="wf-edge-label"
+                    value={String(selectedEdge.label || "")}
+                    onChange={(e) => updateEdgeData({}, e.target.value)}
+                    className="vitoz-input"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="wf-edge-cond" className="vitoz-label">
+                    Routing Condition
+                  </label>
+                  <select
+                    id="wf-edge-cond"
+                    value={String((selectedEdge.data as any)?.conditionType || "always")}
+                    onChange={(e) => updateEdgeData({ conditionType: e.target.value })}
+                    className="vitoz-select"
+                  >
+                    <option value="always">Always Follow</option>
+                    <option value="contains">Message Contains Keywords (comma-separated)</option>
+                    <option value="regex">Message Matches Regex</option>
+                    <option value="var_exists">Session Variable Exists</option>
+                    <option value="var_missing">Session Variable Missing</option>
+                    <option value="default">Default / Fallback Branch</option>
+                  </select>
+                </div>
+                {["contains", "regex", "var_exists", "var_missing"].includes(
+                  String((selectedEdge.data as any)?.conditionType || "")
+                ) && (
+                  <div>
+                    <label htmlFor="wf-edge-val" className="vitoz-label">
+                      Condition Value
+                    </label>
+                    <input
+                      id="wf-edge-val"
+                      placeholder="e.g. pricing,refund,hours or email"
+                      value={String((selectedEdge.data as any)?.conditionValue || "")}
+                      onChange={(e) => updateEdgeData({ conditionValue: e.target.value })}
+                      className="vitoz-input vitoz-mono"
+                    />
+                  </div>
+                )}
                 <button
+                  type="button"
                   onClick={() => {
-                    setNodes((prev) => prev.filter((n) => n.id !== selectedNode.id));
-                    setEdges((prev) => prev.filter((e) => e.source !== selectedNode.id && e.target !== selectedNode.id));
-                    setSelectedNodeId(null);
+                    setEdges((prev) => prev.filter((e) => e.id !== selectedEdge.id));
+                    setSelectedEdgeId(null);
                   }}
-                  className="w-full py-2 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-800/60 flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="vitoz-btn vitoz-btn-danger w-full"
                 >
-                  <Trash2 className="w-3.5 h-3.5" /> Delete Node
+                  <Trash2 className="w-3.5 h-3.5" /> Delete Edge
                 </button>
-              )}
-            </div>
-          )}
-
-          {selectedEdge && (
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block text-slate-400 mb-1">Edge Label</label>
-                <input
-                  value={String(selectedEdge.label || "")}
-                  onChange={(e) => updateEdgeData({}, e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-white"
-                />
               </div>
-              <div>
-                <label className="block text-slate-400 mb-1">Routing Condition</label>
-                <select
-                  value={String((selectedEdge.data as any)?.conditionType || "always")}
-                  onChange={(e) => updateEdgeData({ conditionType: e.target.value })}
-                  className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-white"
-                >
-                  <option value="always">Always Follow</option>
-                  <option value="contains">Message Contains Keywords (comma-separated)</option>
-                  <option value="regex">Message Matches Regex</option>
-                  <option value="var_exists">Session Variable Exists</option>
-                  <option value="var_missing">Session Variable Missing</option>
-                  <option value="default">Default / Fallback Branch</option>
-                </select>
-              </div>
-              {["contains", "regex", "var_exists", "var_missing"].includes(
-                String((selectedEdge.data as any)?.conditionType || "")
-              ) && (
-                <div>
-                  <label className="block text-slate-400 mb-1">Condition Value</label>
-                  <input
-                    placeholder="e.g. pricing,refund,hours or email"
-                    value={String((selectedEdge.data as any)?.conditionValue || "")}
-                    onChange={(e) => updateEdgeData({ conditionValue: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-white font-mono"
-                  />
-                </div>
-              )}
-              <button
-                onClick={() => {
-                  setEdges((prev) => prev.filter((e) => e.id !== selectedEdge.id));
-                  setSelectedEdgeId(null);
-                }}
-                className="w-full py-2 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-800/60 flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Delete Edge
-              </button>
-            </div>
-          )}
+            )}
 
-          {!selectedNode && !selectedEdge && (
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Click any node to edit its prompt, template, or extractor settings — or click any connecting arrow to configure conditional routing rules.
-            </p>
-          )}
-        </div>
+            {!selectedNode && !selectedEdge && (
+              <div className="vitoz-empty">
+                Click any node to configure its prompt, template, or extractor — or click any edge to set conditional routing rules.
+              </div>
+            )}
+          </div>
+        </aside>
       </div>
     </div>
   );

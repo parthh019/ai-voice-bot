@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Brain, Clock, MessageSquare, Plus, Trash2 } from "lucide-react";
 import { api } from "../api";
 import type { Bot, ChatMessage, ConversationItem, UserMemory } from "../types";
@@ -8,6 +8,7 @@ interface Props {
 }
 
 export const HistoryMemoryPage: React.FC<Props> = ({ bot }) => {
+  const [activeView, setActiveView] = useState<"transcripts" | "memories">("transcripts");
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -15,6 +16,7 @@ export const HistoryMemoryPage: React.FC<Props> = ({ bot }) => {
 
   const [category, setCategory] = useState("preference");
   const [fact, setFact] = useState("");
+  const [toast, setToast] = useState("");
 
   const loadAll = () => {
     api.listConversations(bot.id).then(setConversations).catch(() => {});
@@ -39,163 +41,304 @@ export const HistoryMemoryPage: React.FC<Props> = ({ bot }) => {
     const created = await api.createMemory(bot.id, { category, fact: fact.trim() });
     setMemories((prev) => [created, ...prev]);
     setFact("");
+    setToast("Memory saved.");
+    setTimeout(() => setToast(""), 2500);
   };
 
+  const totalMessages = useMemo(
+    () => conversations.reduce((sum, c) => sum + (c.message_count ?? 0), 0),
+    [conversations]
+  );
+
+  const avgLatencyMs = useMemo(() => {
+    const vals = messages
+      .map((m) => m.latency?.total_ms)
+      .filter((v): v is number => typeof v === "number" && !Number.isNaN(v));
+    if (vals.length === 0) return null;
+    return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+  }, [messages]);
+
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-          <Brain className="w-6 h-6 text-indigo-400" />
-          Conversation History & Long-Term Memory
-        </h1>
-        <p className="text-sm text-slate-400">
-          Review past voice/text sessions with latency & RAG telemetry, and inspect or edit persistent facts remembered by this bot.
-        </p>
+    <div className="space-y-5">
+      {/* Real Telemetry KPI Strip (Inspired by AgentOS Pre-launch Report) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="vitoz-card p-4">
+          <div className="vitoz-mono text-[10.5px] uppercase tracking-wider" style={{ color: "var(--text-subtle)" }}>
+            Recorded Sessions
+          </div>
+          <div className="vitoz-display text-[32px] mt-1">{conversations.length}</div>
+          <div className="vitoz-helper mt-0.5">Saved for {bot.name}</div>
+        </div>
+        <div className="vitoz-card p-4">
+          <div className="vitoz-mono text-[10.5px] uppercase tracking-wider" style={{ color: "var(--text-subtle)" }}>
+            Total Turns Logged
+          </div>
+          <div className="vitoz-display text-[32px] mt-1">{totalMessages}</div>
+          <div className="vitoz-helper mt-0.5">User &amp; assistant messages</div>
+        </div>
+        <div className="vitoz-card p-4">
+          <div className="vitoz-mono text-[10.5px] uppercase tracking-wider" style={{ color: "var(--text-subtle)" }}>
+            Selected Avg Latency
+          </div>
+          <div className="vitoz-display text-[32px] mt-1">
+            {avgLatencyMs !== null ? `${avgLatencyMs}ms` : "—"}
+          </div>
+          <div className="vitoz-helper mt-0.5">
+            {avgLatencyMs !== null ? "Across selected session" : "Select a session below"}
+          </div>
+        </div>
+        <div className="vitoz-card p-4">
+          <div className="vitoz-mono text-[10.5px] uppercase tracking-wider" style={{ color: "var(--text-subtle)" }}>
+            Remembered Facts
+          </div>
+          <div className="vitoz-display text-[32px] mt-1">{memories.length}</div>
+          <div className="vitoz-helper mt-0.5">Persistent user memory</div>
+        </div>
       </div>
 
-      {/* Long-Term Memory Panel */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-5 space-y-4">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-          Persistent User Memories ({memories.length})
-        </h2>
-        <form onSubmit={handleAddMemory} className="flex flex-wrap gap-2.5">
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
-          >
-            <option value="identity">Identity</option>
-            <option value="preference">Preference</option>
-            <option value="contact">Contact</option>
-            <option value="location">Location</option>
-            <option value="general">General</option>
-          </select>
-          <input
-            placeholder="Add a persistent fact (e.g. 'User prefers brief answers under 2 sentences')..."
-            value={fact}
-            onChange={(e) => setFact(e.target.value)}
-            className="flex-1 min-w-64 px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
-          />
-          <button
-            type="submit"
-            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" /> Save Memory
-          </button>
-        </form>
+      {/* Clean View Switcher */}
+      <div role="tablist" aria-label="History and Memory views" className="vitoz-segmented">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === "transcripts"}
+          onClick={() => setActiveView("transcripts")}
+          className="vitoz-seg-btn"
+        >
+          <MessageSquare className="w-3.5 h-3.5" />
+          <span>01 · Session Transcripts</span>
+          <span className="vitoz-pill vitoz-pill-neutral">{conversations.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === "memories"}
+          onClick={() => setActiveView("memories")}
+          className="vitoz-seg-btn"
+        >
+          <Brain className="w-3.5 h-3.5" />
+          <span>02 · Persistent User Memory</span>
+          <span className="vitoz-pill vitoz-pill-violet">{memories.length}</span>
+        </button>
+      </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-          {memories.map((m) => (
-            <div
-              key={m.id}
-              className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs"
-            >
-              <div>
-                <span className="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 font-mono uppercase text-[10px] mr-2">
-                  {m.category}
-                </span>
-                <span className="text-slate-200">{m.fact}</span>
+      {toast && (
+        <div className="vitoz-alert vitoz-alert-success" role="status">
+          <span>{toast}</span>
+        </div>
+      )}
+
+      {/* VIEW 01: Conversation History Explorer */}
+      {activeView === "transcripts" && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 vitoz-animate-in">
+          <section className="vitoz-card flex flex-col">
+            <div className="vitoz-card-header">
+              <h2 className="vitoz-card-title flex items-center gap-1.5">
+                <Clock className="w-4 h-4" style={{ color: "var(--primary)" }} />
+                Sessions
+              </h2>
+              <span className="vitoz-pill vitoz-pill-neutral">{conversations.length}</span>
+            </div>
+            <div className="vitoz-card-body space-y-2 max-h-[30rem] overflow-y-auto">
+              {conversations.map((c) => {
+                const active = selectedConvId === c.id;
+                return (
+                  <div
+                    key={c.id}
+                    onClick={() => handleSelectConv(c.id)}
+                    className="p-3 cursor-pointer flex items-center justify-between gap-2 transition"
+                    style={{
+                      borderRadius: "var(--radius-sm)",
+                      backgroundColor: active ? "var(--primary-soft)" : "var(--surface-muted)",
+                      border: `1px solid ${active ? "var(--primary-border)" : "var(--border)"}`,
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium truncate m-0" style={{ color: "var(--heading)" }}>
+                        {c.title}
+                      </p>
+                      <p className="vitoz-helper mt-0.5 m-0">
+                        {c.message_count ?? 0} messages · {new Date(c.updated_at).toLocaleString()}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        await api.deleteConversation(c.id);
+                        if (selectedConvId === c.id) {
+                          setSelectedConvId(null);
+                          setMessages([]);
+                        }
+                        loadAll();
+                      }}
+                      aria-label={`Delete conversation ${c.title}`}
+                      className="vitoz-btn vitoz-btn-danger vitoz-btn-sm shrink-0"
+                      style={{ height: 28, padding: "0 8px" }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+              {conversations.length === 0 && (
+                <div className="vitoz-empty">No conversations recorded yet. Start a session in Voice Playground.</div>
+              )}
+            </div>
+          </section>
+
+          <section className="lg:col-span-2 vitoz-card flex flex-col">
+            <div className="vitoz-card-header">
+              <h2 className="vitoz-card-title flex items-center gap-1.5">
+                <MessageSquare className="w-4 h-4" style={{ color: "var(--primary)" }} />
+                Transcript Inspector
+              </h2>
+              {messages.length > 0 && <span className="vitoz-pill vitoz-pill-violet">{messages.length} turns</span>}
+            </div>
+            <div className="vitoz-card-body space-y-3 max-h-[30rem] overflow-y-auto">
+              {messages.map((m) => {
+                const isAssistant = m.role === "assistant";
+                return (
+                  <div
+                    key={m.id}
+                    className="p-3.5 text-[13px] space-y-1.5"
+                    style={{
+                      borderRadius: "var(--radius-sm)",
+                      backgroundColor: isAssistant ? "var(--primary-soft)" : "var(--surface-muted)",
+                      border: `1px solid ${isAssistant ? "var(--primary-border)" : "var(--border)"}`,
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`vitoz-pill uppercase vitoz-mono text-[10px] ${
+                          isAssistant ? "vitoz-pill-violet" : "vitoz-pill-neutral"
+                        }`}
+                      >
+                        {m.role}
+                      </span>
+                      {m.latency?.total_ms !== undefined && (
+                        <span className="vitoz-mono text-[11px]" style={{ color: "var(--text-subtle)" }}>
+                          {m.latency.engine} · {m.latency.total_ms} ms
+                        </span>
+                      )}
+                    </div>
+                    <p className="whitespace-pre-wrap leading-relaxed m-0" style={{ color: "var(--heading)" }}>
+                      {m.content}
+                    </p>
+                    {m.rag_chunks && m.rag_chunks.length > 0 && (
+                      <p className="text-[11.5px] font-medium m-0" style={{ color: "var(--success)" }}>
+                        Used {m.rag_chunks.length} RAG chunk(s): {m.rag_chunks.map((c) => c.filename).join(", ")}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+              {messages.length === 0 && (
+                <div className="vitoz-empty">Select a session on the left to inspect its transcript and latency telemetry.</div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* VIEW 02: Long-Term Memory Panel */}
+      {activeView === "memories" && (
+        <section className="vitoz-card vitoz-animate-in">
+          <div className="vitoz-card-header">
+            <div>
+              <h2 className="vitoz-card-title">Persistent User Memories</h2>
+              <p className="vitoz-card-subtitle">
+                Facts automatically extracted during conversations or added manually for this bot.
+              </p>
+            </div>
+            <span className="vitoz-pill vitoz-pill-violet">{memories.length} facts</span>
+          </div>
+
+          <div className="vitoz-card-body space-y-4">
+            <form onSubmit={handleAddMemory} className="vitoz-surface-muted p-4 flex flex-wrap gap-3 items-end">
+              <div className="w-40">
+                <label htmlFor="memory-category" className="vitoz-label">
+                  Category
+                </label>
+                <select
+                  id="memory-category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="vitoz-select"
+                >
+                  <option value="identity">Identity</option>
+                  <option value="preference">Preference</option>
+                  <option value="contact">Contact</option>
+                  <option value="location">Location</option>
+                  <option value="general">General</option>
+                </select>
+              </div>
+              <div className="flex-1 min-w-60">
+                <label htmlFor="memory-fact" className="vitoz-label">
+                  Fact
+                </label>
+                <input
+                  id="memory-fact"
+                  placeholder="e.g. User prefers brief answers under 2 sentences..."
+                  value={fact}
+                  onChange={(e) => setFact(e.target.value)}
+                  className="vitoz-input"
+                />
               </div>
               <button
-                onClick={async () => {
-                  await api.deleteMemory(m.id);
-                  setMemories((prev) => prev.filter((item) => item.id !== m.id));
-                }}
-                className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                type="submit"
+                disabled={!fact.trim()}
+                className="vitoz-btn vitoz-btn-primary"
+                style={{ height: 38 }}
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5" /> Save Memory
               </button>
-            </div>
-          ))}
-          {memories.length === 0 && (
-            <p className="text-xs text-slate-500">
-              No saved facts yet. Mention your name, email, or preferences in the Playground and they will be extracted automatically!
-            </p>
-          )}
-        </div>
-      </div>
+            </form>
 
-      {/* Conversation History Explorer */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-5 space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-            <Clock className="w-4 h-4 text-emerald-400" /> Sessions ({conversations.length})
-          </h2>
-          <div className="space-y-2 max-h-[28rem] overflow-y-auto">
-            {conversations.map((c) => (
-              <div
-                key={c.id}
-                onClick={() => handleSelectConv(c.id)}
-                className={`p-3 rounded-lg border cursor-pointer flex items-center justify-between gap-2 ${
-                  selectedConvId === c.id
-                    ? "bg-indigo-950/60 border-indigo-500"
-                    : "bg-slate-950 border-slate-800 hover:border-slate-700"
-                }`}
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-white truncate">{c.title}</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    {c.message_count ?? 0} messages · {new Date(c.updated_at).toLocaleString()}
-                  </p>
-                </div>
-                <button
-                  onClick={async (e) => {
-                    e.stopPropagation();
-                    await api.deleteConversation(c.id);
-                    if (selectedConvId === c.id) {
-                      setSelectedConvId(null);
-                      setMessages([]);
-                    }
-                    loadAll();
-                  }}
-                  className="text-slate-500 hover:text-rose-400 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+            {memories.length === 0 ? (
+              <div className="vitoz-empty">
+                No saved facts yet. Mention your name, email, or preferences in the Playground and they will be extracted automatically.
               </div>
-            ))}
-            {conversations.length === 0 && <p className="text-xs text-slate-500">No conversations recorded yet.</p>}
-          </div>
-        </div>
-
-        <div className="lg:col-span-2 bg-slate-900/90 border border-slate-800 rounded-xl p-5 space-y-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-            <MessageSquare className="w-4 h-4 text-indigo-400" /> Transcript Inspector
-          </h2>
-          <div className="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
-            {messages.map((m) => (
-              <div
-                key={m.id}
-                className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
-                  m.role === "user"
-                    ? "bg-slate-950 border-slate-800"
-                    : "bg-indigo-950/30 border-indigo-900/60"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className={`font-semibold uppercase ${m.role === "user" ? "text-slate-300" : "text-indigo-300"}`}>
-                    {m.role}
-                  </span>
-                  {m.latency?.total_ms !== undefined && (
-                    <span className="font-mono text-[11px] text-slate-400">
-                      {m.latency.engine} · {m.latency.total_ms} ms
-                    </span>
-                  )}
-                </div>
-                <p className="text-slate-100 whitespace-pre-wrap leading-relaxed">{m.content}</p>
-                {m.rag_chunks && m.rag_chunks.length > 0 && (
-                  <p className="text-[11px] text-emerald-400">
-                    Used {m.rag_chunks.length} RAG chunk(s): {m.rag_chunks.map((c) => c.filename).join(", ")}
-                  </p>
-                )}
+            ) : (
+              <div className="vitoz-table-wrap">
+                <table className="vitoz-table">
+                  <thead>
+                    <tr>
+                      <th>Category</th>
+                      <th>Remembered Fact</th>
+                      <th className="text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {memories.map((m) => (
+                      <tr key={m.id}>
+                        <td>
+                          <span className="vitoz-pill vitoz-pill-violet vitoz-mono uppercase">{m.category}</span>
+                        </td>
+                        <td style={{ color: "var(--heading)" }}>{m.fact}</td>
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.deleteMemory(m.id);
+                              setMemories((prev) => prev.filter((item) => item.id !== m.id));
+                            }}
+                            aria-label={`Delete memory: ${m.fact}`}
+                            className="vitoz-btn vitoz-btn-danger vitoz-btn-sm"
+                            style={{ height: 28, padding: "0 8px" }}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            ))}
-            {messages.length === 0 && (
-              <p className="text-xs text-slate-500">Select a session on the left to inspect its messages and metrics.</p>
             )}
           </div>
-        </div>
-      </div>
+        </section>
+      )}
     </div>
   );
 };
